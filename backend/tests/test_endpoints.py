@@ -1,6 +1,7 @@
 """Integration tests for API endpoints with mocked weather client."""
 
 import asyncio
+from functools import partial
 import json
 import logging
 import re
@@ -39,10 +40,16 @@ def memory_engine():
     return engine
 
 
+# The mocked places are judged at midday there, not at whatever time the tests run:
+# in the small hours only quiet activities are offered
+MIDDAY_IN_NAIROBI = datetime(2026, 6, 1, 9, 0, tzinfo=timezone.utc)
+
+
 @pytest.fixture
 def mock_weather():
     """Mock weather client for all tests."""
     with patch('app.routers.forecast.get_weather_client') as mock_forecast, \
+         patch('app.routers.common.build_place', partial(build_place, now_utc=MIDDAY_IN_NAIROBI)), \
          patch('app.routers.wellbeing.get_weather_client') as mock_wellbeing, \
          patch('app.routers.activity.get_weather_client') as mock_activity, \
          patch('app.routers.subscribe.get_weather_client') as mock_subscribe, \
