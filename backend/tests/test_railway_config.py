@@ -44,6 +44,11 @@ def test_start_command_matches_the_docker_image():
     assert start.removeprefix("sh -c '").removesuffix("'") in DOCKERFILE
 
 
+def test_websocket_support_is_not_loaded():
+    """The app has no websocket routes; loading the library would only take up memory."""
+    assert "--ws none" in DOCKERFILE
+
+
 def test_variables_stay_out_of_the_file():
     """Secrets such as BREVO_API_KEY stay in Railway's dashboard, never in the repository."""
     assert "managed: false" in IAC

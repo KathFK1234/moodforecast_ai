@@ -9,7 +9,7 @@ export default defineRailway(() => {
   const moodforecast_ai = service("moodforecast_ai", {
     source: github("KathFK1234/moodforecast_ai", { branch: "main", checkSuites: false, rootDirectory: "/backend" }),
     build: { buildEnvironment: "V3", builder: "DOCKERFILE" },
-    start: "sh -c 'exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-graceful-shutdown 10'",
+    start: "sh -c 'exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-graceful-shutdown 10 --ws none'",
     healthcheck: "/health",
     healthcheckTimeout: 60,
     // Time to finish after the stop signal, a little longer than uvicorn's own 10 s limit
