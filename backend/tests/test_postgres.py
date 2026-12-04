@@ -89,3 +89,29 @@ def test_columns_added_since_launch_are_added_to_an_older_table(engine):
         session.add(subscriber("amina"))
         session.commit()
         assert session.exec(select(Subscriber)).one().confirmed is True
+
+
+def test_a_burst_of_requests_waits_for_the_few_connections_kept(monkeypatch):
+    """More calls at once than the pool allows queue for a connection rather than fail."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+    monkeypatch.setattr("app.models.db.settings.database_url", DATABASE_URL)
+    db.get_engine.cache_clear()
+    engine = db.get_engine()
+    in_use, lock = [], Lock()
+    
+    def query(_):
+        with engine.connect() as connection:
+            with lock:
+                in_use.append(engine.pool.checkedout())
+            return connection.execute(text("SELECT pg_sleep(0.1), 1")).one()[1]
+    
+    try:
+        with ThreadPoolExecutor(15) as threads:
+            results = list(threads.map(query, range(15)))
+    finally:
+        engine.dispose()
+        db.get_engine.cache_clear()
+    
+    assert results == [1] * 15
+    assert max(in_use) == db.DB_POOL_SIZE + db.DB_MAX_OVERFLOW
