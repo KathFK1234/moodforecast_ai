@@ -22,6 +22,7 @@ from app.services.locality import build_place
 from app.models.schemas import normalise_email
 from app.services import alerts, mailer
 from app.services.cache import cache
+from app.services.weather import STALE_SECONDS
 
 
 client = TestClient(app)
@@ -1174,12 +1175,17 @@ async def test_addresses_the_limits_no_longer_need_are_forgotten_regularly():
             patch.object(form_limiter, "forget_old") as forms, \
             patch.object(place_limiter, "forget_old") as places, \
             patch("app.main.geocoding.forget_old_points") as points, \
-            patch("app.main.alerts.forget_old_addresses") as emails:
+            patch("app.main.alerts.forget_old_addresses") as emails, \
+            patch("app.main.cache.forget_older_than") as answers:
         with pytest.raises(asyncio.CancelledError):
             await forget_old_addresses()
     
     assert pauses == [FORGET_INTERVAL_SECONDS] * 3
     assert api.call_count == forms.call_count == places.call_count == points.call_count == emails.call_count == 2
+    # Kept as long as a forecast can still stand in for a fresh one, and no longer
+    answers.assert_called_with(max(STALE_SECONDS, cache.ttl_seconds))
+    assert answers.call_count == 2
+
 
 
 @pytest.mark.asyncio

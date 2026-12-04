@@ -20,7 +20,8 @@ from app.config import settings
 from app.models.db import create_tables
 from app.routers import docs, forecast, wellbeing, activity, locations, subscribe
 from app.models.schemas import HealthResponse
-from app.services import alerts, geocoding, mailer
+from app.services import alerts, geocoding, mailer, weather
+from app.services.cache import cache
 from app.services.rate_limit import RateLimiter
 from app.services.weather import get_weather_client
 
@@ -158,6 +159,8 @@ async def forget_old_addresses() -> None:
             place_limiter.forget_old()
             geocoding.forget_old_points()
             alerts.forget_old_addresses()
+            # Nothing reads a cached answer older than this, so it would only take up memory
+            cache.forget_older_than(max(weather.STALE_SECONDS, cache.ttl_seconds))
         except Exception:
             # Logged and tried again next time: stopping would keep addresses in memory for good
             logger.exception("Forgetting old addresses failed")
