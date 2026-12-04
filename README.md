@@ -80,6 +80,7 @@ moodforecast_ai/
 ├── package.json               # Pins the railway package that file imports
 ├── run_tests.sh               # Checks a running backend end to end
 ├── DEPLOYMENT_GUIDE.md        # Deploying to Railway / Docker
+├── SECURITY.md                # How to report a security problem
 └── README.md
 ```
 
@@ -195,3 +196,7 @@ See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 ```bash
 curl "https://api.open-meteo.com/v1/forecast?latitude=-1.29&longitude=36.82&current=temperature_2m"
 ```
+
+## Security
+
+Found a security problem? Please report it privately, as [SECURITY.md](SECURITY.md) explains, rather than in a public issue.
