@@ -53,3 +53,21 @@ def test_variables_stay_out_of_the_file():
     """Secrets such as BREVO_API_KEY stay in Railway's dashboard, never in the repository."""
     assert "managed: false" in IAC
     assert not re.search(r"\b(env|variables)\s*:\s*\{(?!\s*managed: false)", IAC)
+
+
+def test_only_changes_that_reach_the_image_are_skipped():
+    """Watch paths skip deploys for docs and tests, never for the code or how the image is built."""
+    block = re.search(r"watchPatterns:\s*\[(.*?)\]", IAC, re.S).group(1)
+    patterns = re.findall(r"\"([^\"]+)\"", block)
+    assert patterns[0] == "/backend/**"
+    skipped = {p.removeprefix("!/backend/") for p in patterns[1:]}
+    assert all(p.startswith("!/backend/") for p in patterns[1:])
+    # Run by the app or used to build it: changing any of these must deploy
+    needed = {"app/**", "Dockerfile", ".dockerignore", "requirements.txt", "constraints.txt"}
+    assert not skipped & needed
+    assert not any(p.startswith("app") for p in skipped)
+    # Everything skipped is something the running app never reads
+    assert skipped <= {
+        "README.md", "tests/**", "browser_tests/**", "verify_setup.sh", "pytest.ini",
+        "requirements-dev.txt", "requirements-browser.txt",
+    }
