@@ -60,7 +60,7 @@ git push origin main
 5. Click "Deploy"
 6. Apply the rest of the settings from `.railway/railway.ts`, as in "Railway's settings" below: Railway doesn't take them from the repository on its own. In a copy of the repository, first change the project, service and repository names in that file to your own.
 
-The Dockerfile builds from `backend/`, so a service without that root directory can't find `requirements.txt`. Railway redeploys automatically on every push to `main`.
+The Dockerfile builds from `backend/`, so a service without that root directory can't find `requirements.txt`. Railway redeploys automatically when a push to `main` changes what goes into the image (see "Watch paths" in the table below). A push that only changes docs or tests creates no deployment.
 
 #### Railway's settings
 
@@ -73,8 +73,9 @@ The service's settings live in `.railway/railway.ts`, Railway's [Infrastructure 
 | Healthcheck path | `/health` |
 | Healthcheck timeout | `60` seconds, longer than the database's 10 second connect timeout |
 | Draining seconds | `15`, a little longer than uvicorn's own 10 second shutdown limit |
+| Watch paths | `/backend/**`, except `backend/README.md`, the tests, `verify_setup.sh`, `pytest.ini` and the test-only requirements files. Matched from the repository root |
 
-`backend/tests/test_railway_config.py` checks these values against the Dockerfile and the database timeout.
+`backend/tests/test_railway_config.py` checks these values against the Dockerfile and the database timeout, and that the watch paths never skip the app's code or the files that build the image.
 
 To change a setting, edit `.railway/railway.ts`, then apply it with the [Railway CLI](https://docs.railway.com/cli) (`railway login`, then `railway link` to this project, `production`, the `moodforecast_ai` service), from the repository root:
 
