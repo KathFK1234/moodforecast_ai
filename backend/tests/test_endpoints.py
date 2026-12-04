@@ -1205,7 +1205,7 @@ async def test_a_failure_to_forget_is_logged_and_does_not_stop_the_forgetting(ca
             await forget_old_addresses()
     
     assert api.call_count == 2
-    assert "Forgetting old addresses failed" in caplog.text
+    assert "Forgetting old addresses or cached answers failed" in caplog.text
 
 
 def test_forgetting_runs_while_the_app_is_up_even_without_email(monkeypatch):

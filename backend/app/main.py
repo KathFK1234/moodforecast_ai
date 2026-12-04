@@ -150,7 +150,10 @@ class LimitApiBodySize:
 
 
 async def forget_old_addresses() -> None:
-    """Every FORGET_INTERVAL_SECONDS, drop the addresses the limits no longer need, even when nobody is using the site."""
+    """
+    Every FORGET_INTERVAL_SECONDS, drop the addresses the limits no longer need, and the
+    cached answers nothing reads any more, even when nobody is using the site.
+    """
     while True:
         await asyncio.sleep(FORGET_INTERVAL_SECONDS)
         try:
@@ -163,7 +166,7 @@ async def forget_old_addresses() -> None:
             cache.forget_older_than(max(weather.STALE_SECONDS, cache.ttl_seconds))
         except Exception:
             # Logged and tried again next time: stopping would keep addresses in memory for good
-            logger.exception("Forgetting old addresses failed")
+            logger.exception("Forgetting old addresses or cached answers failed")
 
 
 def warn_if_email_links_are_local() -> None:
