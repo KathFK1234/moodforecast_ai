@@ -445,6 +445,7 @@ Limits worth knowing:
 
 - In-memory, per process; cleared when the server restarts
 - TTL of 10 minutes by default (`CACHE_TTL_SECONDS`)
+- Every 10 minutes, entries over an hour old are dropped: nothing reads them by then (an hour is the longest a forecast stands in for a fresh one when Open-Meteo can't be reached)
 - Keys: `weather:{lat}:{lon}`, `sea:{lat}:{lon}`, `geo:{location}`, and `suggest:{query}`. Answers for points (`POST /api/place`) have a cache of their own, so they are deleted on time rather than left until pushed out
 - `/api/forecast` and `/api/wellbeing` share the same cached weather for a location
 - Requests for the same forecast made at the same moment share one call to Open-Meteo
