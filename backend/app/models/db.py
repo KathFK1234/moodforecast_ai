@@ -9,6 +9,10 @@ from app.config import settings
 
 # Without a limit an unreachable database holds a request, or startup, for minutes
 DB_CONNECT_TIMEOUT_SECONDS = 10
+# Each open PostgreSQL connection is a server process taking up memory, and the app's
+# database work is small (the forms and the daily alert run): keep 2 open, up to 5 when busy
+DB_POOL_SIZE = 2
+DB_MAX_OVERFLOW = 3
 
 
 class Subscriber(SQLModel, table=True):
@@ -58,6 +62,11 @@ def connect_args(url: str) -> dict[str, int]:
     return {"connect_timeout": DB_CONNECT_TIMEOUT_SECONDS} if url.startswith("postgresql") else {}
 
 
+def pool_args(url: str) -> dict[str, int]:
+    """How many PostgreSQL connections to keep open; SQLite keeps SQLAlchemy's own choice."""
+    return {"pool_size": DB_POOL_SIZE, "max_overflow": DB_MAX_OVERFLOW} if url.startswith("postgresql") else {}
+
+
 def utc_now() -> datetime:
     """The time now, in UTC."""
     return datetime.now(timezone.utc)
@@ -99,6 +108,7 @@ def get_engine():
         # A failed query's error text would otherwise carry its values, addresses and tokens, into the log
         hide_parameters=not settings.sql_echo,
         connect_args=connect_args(url),
+        **pool_args(url),
         # A connection the database closed while idle is replaced, not handed to a request
         pool_pre_ping=True
     )
