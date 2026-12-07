@@ -1,0 +1,50 @@
+# Dependabot opens one pull request a week per kind of package when newer versions are out.
+# Changes still land as ordinary commits on main (tests first); Dependabot closes its own
+# pull request once main has the update. A release must be a week old before it's offered,
+# so a broken or hijacked release has time to be found and pulled first.
+version: 2
+updates:
+  # backend/requirements*.txt and constraints.txt (everything the app and its tests install)
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Nairobi
+    cooldown:
+      default-days: 7
+    groups:
+      python-packages:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
+
+  # package.json: only the railway package .railway/railway.ts imports
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Nairobi
+    cooldown:
+      default-days: 7
+    groups:
+      npm-packages:
+        patterns: ["*"]
+    open-pull-requests-limit: 2
+
+  # The actions in .github/workflows, pinned to commit hashes
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Nairobi
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 2

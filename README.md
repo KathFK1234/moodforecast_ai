@@ -57,6 +57,7 @@ If port 8000 is already in use, pick another one: `uvicorn app.main:app --reload
 ```text
 moodforecast_ai/
 ├── .github/workflows/tests.yml  # CI: tests, vulnerability audit, Docker image, browser
+├── .github/dependabot.yml       # Weekly update pull requests (pip, npm, actions), releases a week old
 ├── backend/
 │   ├── app/
 │   │   ├── main.py            # App factory, CORS, static files
