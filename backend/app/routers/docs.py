@@ -13,7 +13,7 @@ FAVICON = "/favicon.svg"
 # Swagger UI comes from a CDN, so this page runs without the site's content
 # policy. Exact versions, each checked against its hash (from the npm package), so a
 # changed or compromised file is refused instead of run on this site. To update, take
-# a release at least two weeks old and hash the file from its npm tarball:
+# a release at least a week old and hash the file from its npm tarball:
 #   openssl dgst -sha384 -binary <file> | openssl base64 -A
 SWAGGER_JS = (
     "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0/swagger-ui-bundle.js",
