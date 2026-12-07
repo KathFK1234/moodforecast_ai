@@ -18,7 +18,6 @@ uvicorn app.main:app --reload
 The app is available at `http://localhost:8000`
 
 - **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
 - **Health Check**: `http://localhost:8000/health`
 
 Requires Python 3.11 or newer.
@@ -36,7 +35,7 @@ app/
     common.py         # Location lookup, weather model and error handling shared by the routes
     activity.py       # GET /api/activity, /api/random-activity, /api/activities[/{location}]
     locations.py      # GET /api/locations, POST /api/place
-    docs.py           # GET /docs and /redoc, with their CDN scripts pinned and hash-checked
+    docs.py           # GET /docs, with its CDN scripts pinned and hash-checked
     subscribe.py      # GET /api/alerts; POST /api/subscribe, /api/confirm/{token},
                       # /api/unsubscribe/{token} (GET redirects to the page), /api/unsubscribe-link
   

@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 # Python's own list doesn't have this on every system
 mimetypes.add_type("font/woff2", ".woff2")
 
-# The page loads only its own files, plus OpenStreetMap's map tiles. /docs and
-# /redoc need more, so they go without the content policy.
+# The page loads only its own files, plus OpenStreetMap's map tiles. /docs
+# needs more, so it goes without the content policy.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
     # OpenStreetMap's map tiles, loaded by the visitor's browser once the map is opened
@@ -246,7 +246,8 @@ def create_app() -> FastAPI:
         description="Where environmental intelligence meets psychological wellbeing",
         version="1.0.0",
         lifespan=lifespan,
-        # Served by routers/docs.py instead, with their scripts pinned and checked
+        # /docs is served by routers/docs.py instead, with its scripts pinned and checked;
+        # no ReDoc page (it loads its logo from Redocly's own site)
         docs_url=None,
         redoc_url=None,
     )
@@ -290,9 +291,9 @@ def create_app() -> FastAPI:
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
-        if request.url.path not in ("/docs", "/redoc"):
+        if request.url.path != "/docs":
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
-        if request.url.path in ("/docs", "/redoc", "/openapi.json"):
+        if request.url.path in ("/docs", "/openapi.json"):
             response.headers["X-Robots-Tag"] = "noindex"
         return response
     

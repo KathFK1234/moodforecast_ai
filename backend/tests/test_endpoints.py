@@ -1135,7 +1135,7 @@ def test_an_address_with_ordinary_punctuation_is_accepted():
     assert normalise_email("Amina.O'Neil+alerts@Example.co.ke") == "amina.o'neil+alerts@example.co.ke"
 
 
-@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+@pytest.mark.parametrize("path", ["/docs", "/openapi.json"])
 def test_search_engines_are_kept_off_the_api_docs(path):
     assert client.get(path).headers["x-robots-tag"] == "noindex"
 
@@ -1260,12 +1260,9 @@ def test_without_email_only_the_cleanup_runs_while_the_app_is_up(monkeypatch):
     alerts.run_alert_loop.assert_not_called()
 
 
-@pytest.mark.parametrize("path, files", [
-    ("/docs", [docs.SWAGGER_JS, docs.SWAGGER_CSS]),
-    ("/redoc", [docs.REDOC_JS]),
-])
-def test_the_docs_pages_load_only_pinned_files_checked_by_their_hashes(path, files):
-    page = client.get(path)
+def test_the_docs_page_loads_only_pinned_files_checked_by_their_hashes():
+    files = [docs.SWAGGER_JS, docs.SWAGGER_CSS]
+    page = client.get("/docs")
     assert page.status_code == 200
     for url, digest in files:
         assert re.search(r"@\d+\.\d+\.\d+/", url)
@@ -1280,14 +1277,19 @@ def test_swagger_ui_does_not_send_the_api_description_to_its_validator():
 
 
 def test_a_docs_file_that_is_not_where_expected_is_an_error():
-    page = docs.get_redoc_html(openapi_url="/openapi.json", title="x", redoc_js_url="https://example.com/r.js")
+    page = docs.get_swagger_ui_html(openapi_url="/openapi.json", title="x", swagger_js_url="https://example.com/s.js")
     with pytest.raises(RuntimeError):
-        docs.with_integrity(page, docs.REDOC_JS)
+        docs.with_integrity(page, docs.SWAGGER_JS)
 
 
 def test_the_docs_pages_stay_out_of_the_api_description():
     paths = client.get("/openapi.json").json()["paths"]
     assert "/docs" not in paths and "/redoc" not in paths
+
+
+def test_there_is_no_redoc_page():
+    """ReDoc loads its logo from Redocly's site; /docs covers the API without it."""
+    assert client.get("/redoc").status_code == 404
 
 
 def test_the_subscribe_routes_use_the_database_off_the_event_loop(mock_weather, outbox):

@@ -1,7 +1,7 @@
-"""API docs pages - GET /docs (Swagger UI) and /redoc (ReDoc)"""
+"""API docs page - GET /docs (Swagger UI)"""
 
 from fastapi import APIRouter
-from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(include_in_schema=False)
@@ -10,7 +10,7 @@ OPENAPI_URL = "/openapi.json"
 TITLE = "MoodForecast AI"
 FAVICON = "/favicon.svg"
 
-# Swagger UI and ReDoc come from a CDN, so these pages run without the site's content
+# Swagger UI comes from a CDN, so this page runs without the site's content
 # policy. Exact versions, each checked against its hash (from the npm package), so a
 # changed or compromised file is refused instead of run on this site. To update, take
 # a release at least two weeks old and hash the file from its npm tarball:
@@ -22,10 +22,6 @@ SWAGGER_JS = (
 SWAGGER_CSS = (
     "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0/swagger-ui.css",
     "sha384-4c3vsE5f+trhFyHrFrLM1fFGUn531NIaC7dcqEWIJdoRQJ5CkJbSuSCwXLpaS1KF",
-)
-REDOC_JS = (
-    "https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js",
-    "sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5",
 )
 
 
@@ -54,15 +50,3 @@ async def swagger_ui() -> HTMLResponse:
     )
     return with_integrity(page, SWAGGER_JS, SWAGGER_CSS)
 
-
-@router.get("/redoc")
-async def redoc() -> HTMLResponse:
-    """API reference."""
-    page = get_redoc_html(
-        openapi_url=OPENAPI_URL,
-        title=f"{TITLE} - ReDoc",
-        redoc_js_url=REDOC_JS[0],
-        redoc_favicon_url=FAVICON,
-        with_google_fonts=False,
-    )
-    return with_integrity(page, REDOC_JS)
