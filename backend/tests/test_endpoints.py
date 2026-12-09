@@ -918,6 +918,12 @@ class TestAccessLog:
         ("/?confirm=abc-123&x=1", "/?confirm=[token]&x=1"),
         ("/api/unsubscribe-link", "/api/unsubscribe-link"),
         ("/api/forecast/Nairobi", "/api/forecast/Nairobi"),
+        ("/api/forecast/S%C3%A3o%20Paulo", "/api/forecast/S%C3%A3o%20Paulo"),
+        # The log prints the path still encoded; the routes read it decoded
+        ("/api/unsubscribe%2Fabc-123", "/api/unsubscribe/[token]"),
+        ("/api/%75nsubscribe/abc-123?x=%C3%A3", "/api/unsubscribe/[token]?x=%C3%A3"),
+        ("/?%63onfirm=abc-123", "/?confirm=[token]"),
+        ("/api/confirm/abc%0Ad", "/api/confirm/[token]"),
     ])
     def test_tokens_are_hidden(self, path, logged):
         record = logging.LogRecord(
@@ -926,6 +932,11 @@ class TestAccessLog:
         )
         assert HideTokens().filter(record) is True
         assert record.getMessage() == f'100.64.0.5:1 - "POST {logged} HTTP/1.1" 200'
+    
+    def test_an_encoded_token_path_reaches_the_route_it_is_hidden_for(self):
+        # Why the log filter decodes: the app answers this the same as /api/unsubscribe/abc-123
+        response = client.get("/api/unsubscribe%2Fabc-123", follow_redirects=False)
+        assert response.status_code == 303
 
 
 class TestLinkPreview:

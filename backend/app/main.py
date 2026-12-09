@@ -7,7 +7,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -69,8 +69,27 @@ FORGET_INTERVAL_SECONDS = 600
 TOO_MANY_REQUESTS_MESSAGE = "That's a lot of requests in a short time. Please wait a few minutes and try again."
 
 
-# Paths that carry a subscriber's token, as the access log prints them
-TOKEN_IN_PATH = re.compile(r"(/api/(?:confirm|unsubscribe)/|[?&](?:confirm|unsubscribe)=)[^/?&\s]+")
+# Paths that carry a subscriber's token, decoded as the routes read them
+TOKEN_IN_PATH = re.compile(r"(/api/(?:confirm|unsubscribe)/|[?&](?:confirm|unsubscribe)=)[^/?&]+")
+
+
+# Characters a logged path keeps as they are; anything else is percent-encoded
+LOGGED_PATH_SAFE = "/?&=[]:@!$'()*+,;"
+
+
+def hide_tokens(text: str) -> str:
+    """
+    A path or other access log field with any subscriber's token replaced by [token].
+    
+    The access log prints the path as it was sent, still percent-encoded, while
+    the app's routes read it decoded, so /api/unsubscribe%2F<token> reaches the
+    unsubscribe link. The decoded path is checked, and encoded again for the
+    log so it stays one line of printable text.
+    """
+    decoded = unquote(text)
+    if not TOKEN_IN_PATH.search(decoded):
+        return text
+    return quote(TOKEN_IN_PATH.sub(r"\1[token]", decoded), safe=LOGGED_PATH_SAFE)
 
 
 class HideTokens(logging.Filter):
@@ -78,10 +97,7 @@ class HideTokens(logging.Filter):
     
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
-            record.args = tuple(
-                TOKEN_IN_PATH.sub(r"\1[token]", arg) if isinstance(arg, str) else arg
-                for arg in record.args
-            )
+            record.args = tuple(hide_tokens(arg) if isinstance(arg, str) else arg for arg in record.args)
         return True
 
 
