@@ -29,15 +29,27 @@ from app.services.weather import STALE_SECONDS
 client = TestClient(app)
 
 
+_engines_to_dispose = []
+
+
 def memory_engine():
-    """A fresh in-memory database with the tables created."""
+    """A fresh in-memory database with the tables created, closed after the test."""
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool
     )
     SQLModel.metadata.create_all(engine)
+    _engines_to_dispose.append(engine)
     return engine
+
+
+@pytest.fixture(autouse=True)
+def dispose_memory_engines():
+    """Close each test's databases itself rather than leave their connections to the garbage collector."""
+    yield
+    while _engines_to_dispose:
+        _engines_to_dispose.pop().dispose()
 
 
 # The mocked places are judged at midday there, not at whatever time the tests run:

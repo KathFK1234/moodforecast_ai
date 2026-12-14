@@ -51,9 +51,10 @@ def test_an_older_subscriber_table_gets_the_new_columns(tmp_path):
         create_tables()  # Running again on an up-to-date table changes nothing
     
     columns = {column["name"] for column in inspect(engine).get_columns("alert_subscriber")}
-    assert {"confirmed", "confirm_requested_at"} <= columns
     with engine.connect() as connection:
         row = connection.execute(text("SELECT confirmed, confirm_requested_at FROM alert_subscriber")).one()
+    engine.dispose()
+    assert {"confirmed", "confirm_requested_at"} <= columns
     # Existing subscribers start unconfirmed, and haven't been asked yet
     assert row == (0, None)
 
@@ -77,23 +78,30 @@ def test_sqlite_is_not_given_a_postgresql_option():
     assert pool_args("sqlite:///./moodforecast.db") == {}
 
 
+def drop_shared_engine():
+    """Close the cached engine's connections, then forget it, so the next get_engine() reads the settings again."""
+    if get_engine.cache_info().currsize:
+        get_engine().dispose()
+    get_engine.cache_clear()
+
+
 def test_postgresql_keeps_few_connections_open(monkeypatch):
     monkeypatch.setattr("app.models.db.settings.database_url", "postgres://u:p@db/x")
-    get_engine.cache_clear()
+    drop_shared_engine()
     try:
         pool = get_engine().pool
     finally:
-        get_engine.cache_clear()
+        drop_shared_engine()
     assert pool.size() == 2
     assert pool._max_overflow == 3
 
 
 def test_a_failed_query_doesnt_put_its_values_in_the_error(monkeypatch, tmp_path):
     monkeypatch.setattr("app.models.db.settings.database_url", f"sqlite:///{tmp_path / 'test.db'}")
-    get_engine.cache_clear()
+    drop_shared_engine()
     try:
         with get_engine().connect() as connection, pytest.raises(OperationalError) as failure:
             connection.execute(text("SELECT * FROM no_such_table WHERE email = :email"), {"email": "amina@example.com"})
     finally:
-        get_engine.cache_clear()
+        drop_shared_engine()
     assert "amina@example.com" not in str(failure.value)
