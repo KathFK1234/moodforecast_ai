@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.exc import OperationalError
 from app.config import Settings
-from app.models.db import connect_args, create_tables, engine_url, get_engine, pool_args
+from app.models.db import close_engine, connect_args, create_tables, engine_url, get_engine, pool_args
 
 
 @pytest.mark.parametrize("url", [
@@ -105,3 +105,27 @@ def test_a_failed_query_doesnt_put_its_values_in_the_error(monkeypatch, tmp_path
     finally:
         drop_shared_engine()
     assert "amina@example.com" not in str(failure.value)
+
+
+def test_closing_the_engine_closes_its_pooled_connections(monkeypatch, tmp_path):
+    monkeypatch.setattr("app.models.db.settings.database_url", f"sqlite:///{tmp_path / 'test.db'}")
+    drop_shared_engine()
+    try:
+        engine = get_engine()
+        closed = []
+        event.listen(engine, "close", lambda connection, record: closed.append(connection))
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        assert closed == []  # Back in the pool, still open
+        close_engine()
+        assert len(closed) == 1
+        # The next get_engine() starts afresh
+        assert get_engine.cache_info().currsize == 0
+    finally:
+        drop_shared_engine()
+
+
+def test_closing_creates_no_engine_when_there_was_none():
+    drop_shared_engine()
+    close_engine()
+    assert get_engine.cache_info().currsize == 0

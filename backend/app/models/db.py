@@ -114,6 +114,13 @@ def get_engine():
     )
 
 
+def close_engine():
+    """Close the shared engine's pooled connections, if it was ever created (at shutdown)."""
+    if get_engine.cache_info().currsize:
+        get_engine().dispose()
+        get_engine.cache_clear()
+
+
 # Columns added to alert_subscriber after it went live, with the value existing
 # rows get (None: left empty). create_all doesn't change an existing table.
 ADDED_SUBSCRIBER_COLUMNS = {"confirmed": "FALSE", "confirm_requested_at": None}

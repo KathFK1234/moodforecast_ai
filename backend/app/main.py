@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.config import settings
-from app.models.db import create_tables
+from app.models.db import close_engine, create_tables
 from app.routers import docs, forecast, wellbeing, activity, locations, subscribe
 from app.models.schemas import HealthResponse
 from app.services import alerts, geocoding, mailer, weather
@@ -252,6 +252,8 @@ async def lifespan(app: FastAPI):
         alert_task.cancel()
     client = get_weather_client()
     await client.close()
+    # Say goodbye to the database rather than drop its connections when the process exits
+    close_engine()
     print("✓ Shutdown complete")
 
 

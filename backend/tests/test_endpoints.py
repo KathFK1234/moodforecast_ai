@@ -1398,3 +1398,13 @@ class TestPlaceAtPoint:
             "Origin": "https://elsewhere.example", "Access-Control-Request-Method": "POST",
         })
         assert response.status_code == 400
+
+
+def test_shutdown_closes_the_database_connections():
+    with patch("app.main.create_tables"), patch("app.main.close_engine") as close_engine, \
+         patch("app.main.forget_old_addresses", AsyncMock()), \
+         patch("app.main.alerts.run_alert_loop", AsyncMock()), \
+         patch("app.main.alerts.run_cleanup_loop", AsyncMock()):
+        with TestClient(app):
+            close_engine.assert_not_called()
+    close_engine.assert_called_once_with()
