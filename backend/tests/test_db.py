@@ -1,4 +1,4 @@
-"""Unit tests for the database URL handling and table upgrades."""
+"""Unit tests for the database URL handling, table upgrades, the connection pool and closing it."""
 
 from unittest.mock import patch
 

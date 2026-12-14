@@ -59,7 +59,7 @@ app/
   static/             # Deployed copy of ../frontend (served by FastAPI)
 
 browser_tests/        # The page in a real browser (see requirements-browser.txt)
-pytest.ini            # Test settings (pytest-asyncio's event loop scope)
+pytest.ini            # Test settings (event loop scope; deprecation and resource warnings fail)
 
 tests/
   test_mood_engine.py    # Mood engine unit tests (no I/O)
@@ -71,7 +71,7 @@ tests/
   test_locality.py       # Place facts: country, coast, late night (no I/O)
   test_cache.py          # In-memory cache: expiry, size limit and forgetting old entries
   test_numbers.py        # Numbers in text rounded as the page rounds them
-  test_db.py             # Database URL handling (Postgres driver)
+  test_db.py             # Database URL, table upgrades, pool size, closing connections
   test_dependencies.py   # constraints.txt matches the requirements files
   test_railway_config.py # .railway/railway.ts keeps the settings the app needs
   test_mailer.py         # Mailer tests (fake SMTP)
