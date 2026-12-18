@@ -36,7 +36,7 @@ def site(tmp_path_factory):
     try:
         for _ in range(100):
             try:
-                urllib.request.urlopen(f"{url}/health")
+                urllib.request.urlopen(f"{url}/health").close()
                 break
             except OSError:
                 time.sleep(0.1)
@@ -688,7 +688,8 @@ def test_learning_finds_what_a_visitor_likes_and_follows_a_change_of_taste(page,
 def test_the_docs_page_runs_swagger_ui_from_its_pinned_files(browser, site):
     """The one test that needs the network: Swagger UI comes from cdn.jsdelivr.net, and a
     wrong integrity hash would leave /docs blank while the other tests still pass."""
-    html = urllib.request.urlopen(f"{site}/docs").read().decode()
+    with urllib.request.urlopen(f"{site}/docs") as response:
+        html = response.read().decode()
     script = re.search(r'src="(https://cdn\.jsdelivr\.net/[^"]+)" integrity=', html).group(1)
     try:
         urllib.request.urlopen(script, timeout=10).close()
@@ -698,7 +699,9 @@ def test_the_docs_page_runs_swagger_ui_from_its_pinned_files(browser, site):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
-    page.goto(f"{site}/docs")
-    expect(page.locator(".opblock").first).to_be_visible(timeout=20000)
-    page.close()
+    try:
+        page.goto(f"{site}/docs")
+        expect(page.locator(".opblock").first).to_be_visible(timeout=20000)
+    finally:
+        page.close()
     assert errors == []
