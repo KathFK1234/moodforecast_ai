@@ -1,2 +1,2 @@
 # For browser_tests/, on top of requirements.txt. Then run: playwright install chromium
-playwright==1.65.2
+playwright==1.66.0
