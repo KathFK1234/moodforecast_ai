@@ -16,12 +16,12 @@ FAVICON = "/favicon.svg"
 # a release at least a week old and hash the file from its npm tarball:
 #   openssl dgst -sha384 -binary <file> | openssl base64 -A
 SWAGGER_JS = (
-    "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0/swagger-ui-bundle.js",
-    "sha384-9Td7MKiIr2S83E1kZyyVi8KdJw/S8CpAvu0llLyMeg0xq/hDGiZJfVn0fV4llCmK",
+    "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js",
+    "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+",
 )
 SWAGGER_CSS = (
-    "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0/swagger-ui.css",
-    "sha384-4c3vsE5f+trhFyHrFrLM1fFGUn531NIaC7dcqEWIJdoRQJ5CkJbSuSCwXLpaS1KF",
+    "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css",
+    "sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc",
 )
 
 
