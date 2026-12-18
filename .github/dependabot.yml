@@ -2,6 +2,8 @@
 # Changes still land as ordinary commits on main (tests first); Dependabot closes its own
 # pull request once main has the update. A release must be a week old before it's offered,
 # so a broken or hijacked release has time to be found and pulled first.
+# Not covered, so check them by hand when updating: Swagger UI's CDN version and hashes in
+# backend/app/routers/docs.py, and the vendored Leaflet files in backend/app/static (and frontend/).
 version: 2
 updates:
   # backend/requirements*.txt and constraints.txt (everything the app and its tests install)
