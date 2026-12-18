@@ -1,7 +1,8 @@
 """Tests of the page in a real browser, under its real security headers.
 
 Run from backend/ with: pytest browser_tests -q
-The API is answered here, so these need no network. BROWSER_CHANNEL=chrome
+The API is answered here, so these need no network, except the /docs test, which
+loads Swagger UI from its CDN (skipped when that can't be reached). BROWSER_CHANNEL=chrome
 uses an installed Chrome instead of Playwright's Chromium.
 """
 
@@ -682,3 +683,22 @@ def test_learning_finds_what_a_visitor_likes_and_follows_a_change_of_taste(page,
     assert shares[1] > 0.5, shares
     # ...but never only the favourite family: there's still exploring
     assert shares[0] < 0.97 and shares[1] < 0.97, shares
+
+
+def test_the_docs_page_runs_swagger_ui_from_its_pinned_files(browser, site):
+    """The one test that needs the network: Swagger UI comes from cdn.jsdelivr.net, and a
+    wrong integrity hash would leave /docs blank while the other tests still pass."""
+    html = urllib.request.urlopen(f"{site}/docs").read().decode()
+    script = re.search(r'src="(https://cdn\.jsdelivr\.net/[^"]+)" integrity=', html).group(1)
+    try:
+        urllib.request.urlopen(script, timeout=10).close()
+    except OSError:
+        pytest.skip("cdn.jsdelivr.net can't be reached from here")
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+    page.goto(f"{site}/docs")
+    expect(page.locator(".opblock").first).to_be_visible(timeout=20000)
+    page.close()
+    assert errors == []
