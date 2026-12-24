@@ -4,11 +4,13 @@ Skipped unless TEST_DATABASE_URL is set, as it is in CI.
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier, Lock
 from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlmodel import Session, SQLModel, create_engine, select
 from app.main import app
 from app.models import db
@@ -56,6 +58,38 @@ def test_unused_details_are_deleted(engine):
         assert [row.token for row in session.exec(select(PendingSubscription))] == ["new"]
 
 
+@pytest.mark.parametrize("tokens", [("first", "second"), ("first", "first")])
+def test_links_for_one_address_confirmed_at_the_same_moment(engine, tokens):
+    """One starts the alerts; the other is told its link is used, as when opened later, not a server error."""
+    with Session(engine) as session:
+        for token in sorted(set(tokens)):
+            session.add(PendingSubscription(token=token, email="amina@example.com", **PLACE))
+        session.commit()
+    
+    # Hold each back until both have looked for an existing subscriber and found none
+    together = Barrier(2, timeout=10)
+    waited = []
+    
+    def wait_once(session, *args):
+        if len(waited) < 2 and any(isinstance(row, Subscriber) for row in session.new):
+            waited.append(True)
+            together.wait()
+    
+    client = TestClient(app, raise_server_exceptions=False)
+    event.listen(Session, "before_flush", wait_once)
+    try:
+        with patch("app.routers.subscribe.get_engine", return_value=engine), ThreadPoolExecutor(2) as threads:
+            statuses = list(threads.map(lambda token: client.post(f"/api/confirm/{token}").status_code, tokens))
+    finally:
+        event.remove(Session, "before_flush", wait_once)
+    
+    assert len(waited) == 2
+    assert sorted(statuses) == [200, 404]
+    with Session(engine) as session:
+        assert len(session.exec(select(Subscriber)).all()) == 1
+        assert session.exec(select(PendingSubscription)).all() == []
+
+
 def test_unsubscribing_deletes_the_row(engine):
     with Session(engine) as session:
         session.add(subscriber("amina"))
@@ -93,8 +127,6 @@ def test_columns_added_since_launch_are_added_to_an_older_table(engine):
 
 def test_a_burst_of_requests_waits_for_the_few_connections_kept(monkeypatch):
     """More calls at once than the pool allows queue for a connection rather than fail."""
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Lock
     monkeypatch.setattr("app.models.db.settings.database_url", DATABASE_URL)
     db.get_engine.cache_clear()
     engine = db.get_engine()

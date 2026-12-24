@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import RedirectResponse
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 from app.models.db import (
     PendingSubscription, Subscriber, as_utc, forget_pending, get_engine, store_pending, utc_now
@@ -142,6 +143,17 @@ async def confirm(token: str) -> ConfirmResponse:
 
 def _confirm(token: str) -> tuple[Subscriber, str]:
     """Apply the request with this token; returns the subscriber and "subscribed" or "updated"."""
+    try:
+        return _apply_request(token)
+    except IntegrityError:
+        # Another link for this address, or a second click on this one, was confirmed at the
+        # same moment and saved the subscriber first. Its requests went with it, so looking
+        # again gives the answer an already used link always gets.
+        return _apply_request(token)
+
+
+def _apply_request(token: str) -> tuple[Subscriber, str]:
+    """One attempt at _confirm. Raises IntegrityError if the address became a subscriber meanwhile."""
     with Session(get_engine()) as session:
         pending = session.get(PendingSubscription, token) if TOKEN_PATTERN.fullmatch(token) else None
         if pending is None or as_utc(pending.created_at) < utc_now() - timedelta(hours=CONFIRM_HOURS):
