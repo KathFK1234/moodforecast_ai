@@ -300,7 +300,7 @@ Confirms a request with the token from its email: starts the alerts, or applies 
 
 ### POST /api/unsubscribe/{token}
 
-Stops the alerts and deletes the subscriber's details, along with any request waiting for that address. The token is in the link in every email sent to a subscriber. Returns `{\"email\": \"...\", \"status\": \"unsubscribed\"}`, or 404 for an unknown token, which includes one already used. Subscribing again and confirming starts afresh.
+Stops the alerts and deletes the subscriber's details, along with any request waiting for that address. The token is in the link in every email sent to a subscriber. Returns `{"email": "...", "status": "unsubscribed"}`, or 404 for an unknown token, which includes one already used. Subscribing again and confirming starts afresh.
 
 ### GET /api/unsubscribe/{token}
 

@@ -138,7 +138,7 @@ All are optional.
 | `PUBLIC_URL` | `http://localhost:8000` | Public address of the site, used for the confirmation and unsubscribe links in emails |
 | `ALERT_HOUR` | `7` | Local hour (0-23) at each subscriber's location when the daily alert is sent. The app won't start with any other value |
 
-To check that email works, set the SMTP variables in `backend/.env` and run, from `backend/`:
+To check that email works, set `MAIL_FROM` and the Brevo or SMTP variables in `backend/.env` and run, from `backend/`:
 
 ```bash
 python -m app.services.mailer you@example.com   # sends one test message
