@@ -1330,7 +1330,10 @@ function showError(message) {
 
 function highlightChip(location) {
     document.querySelectorAll('#cityChips .chip').forEach((chip) => {
-        chip.classList.toggle('is-active', chip.textContent.toLowerCase() === location.toLowerCase());
+        const current = chip.textContent.toLowerCase() === location.toLowerCase();
+        chip.classList.toggle('is-active', current);
+        if (current) chip.setAttribute('aria-current', 'true');
+        else chip.removeAttribute('aria-current');
     });
 }
 

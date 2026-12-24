@@ -85,6 +85,7 @@ Errors show the message returned by the API.
 - **Icons** are inline SVG, defined in `ICONS` in `app.js`.
 - **Font**: DM Sans, served from this folder
 - **Responsive**: two columns on desktop, one below 860px, compact forecast rows below 520px
+- **High contrast** (forced colors) shows focus and selection in the system's highlight colors
 - **Motion** is turned off when the visitor's system asks for reduced motion
 
 ## Attribution

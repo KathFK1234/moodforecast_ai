@@ -1247,11 +1247,6 @@ body {
     margin-bottom: 5px;
 }
 
-.optional {
-    color: var(--ink-3);
-    font-weight: 400;
-}
-
 .activity-form input,
 .form-group input,
 .form-group select {
@@ -1630,6 +1625,25 @@ body {
 
     .activity-form button {
         flex: 1;
+    }
+}
+
+/* High contrast (forced colors) drops shadows and tints, so focus and selection use the system's own colors */
+@media (forced-colors: active) {
+    .search:focus-within,
+    .activity-form input:focus,
+    .form-group input:focus,
+    .form-group select:focus {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    .suggestions li.is-active,
+    .suggestions li.is-active span,
+    .vote-button[aria-pressed="true"],
+    .chip.is-active {
+        background: Highlight;
+        color: HighlightText;
     }
 }
 

@@ -222,6 +222,45 @@ def test_a_button_gets_keyboard_focus_back_after_its_request(page, site, link, b
     expect(page.locator(button)).to_be_focused()
 
 
+def test_high_contrast_mode_shows_focus_and_what_is_selected(page, site):
+    """Forced colors drop shadows and tints, which show both of these otherwise."""
+    # Without motion, so colors are read once they have settled
+    page.emulate_media(forced_colors="active", reduced_motion="reduce")
+    serve_place(page, [])
+    places = [{"name": name, "region": None, "country": "Kenya", "label": f"{name}, Kenya"} for name in ("Kisumu", "Kisii")]
+    page.route("**/api/locations**", lambda route: route.fulfill(json=places))
+    page.goto(f"{site}/")
+    expect(page.locator("#pickFeedback")).to_be_visible()
+    
+    # The search box is outlined as a whole
+    for field, outlined in [("#locationInput", ".search"), ("#activityInput", "#activityInput"),
+                            ("#emailInput", "#emailInput"), ("#activitySelect", "#activitySelect")]:
+        expect(page.locator(outlined)).not_to_have_css("outline-style", "solid")
+        page.focus(field)
+        expect(page.locator(outlined)).to_have_css("outline-style", "solid")
+    
+    def background(selector):
+        return page.locator(selector).first.evaluate("(node) => getComputedStyle(node).backgroundColor")
+    page.click("#likeButton")
+    assert background("#likeButton") != background("#dislikeButton")
+    assert background("#cityChips .chip.is-active") != background("#cityChips .chip:not(.is-active)")
+    page.fill("#locationInput", "Kis")
+    expect(page.locator(".search .suggestions li")).to_have_count(2)
+    page.keyboard.press("ArrowDown")
+    assert background(".search .suggestions li.is-active") != background(".search .suggestions li:not(.is-active)")
+
+
+def test_the_current_city_is_marked_for_screen_readers(page, site):
+    serve_place(page, [])
+    page.goto(f"{site}/?q=Nairobi")
+    current = page.locator("#cityChips [aria-current=true]")
+    expect(current).to_have_count(1)
+    expect(current).to_have_text("Nairobi")
+    page.locator("#cityChips .chip", has_text="Mombasa").click()
+    expect(current).to_have_count(1)
+    expect(current).to_have_text("Mombasa")
+
+
 def test_the_form_points_to_a_field_left_empty(page, site):
     open_page(page, site)
     page.fill("#subLocationInput", "")
