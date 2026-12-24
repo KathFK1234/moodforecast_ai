@@ -232,13 +232,15 @@ async def send_once(to: str, email: Email, kind: str, token: str | None = None) 
     if not _address_limiter.allow(to):
         logger.warning("Daily limit of %d form emails to one address reached, not sent", MAX_FORM_EMAILS_PER_ADDRESS)
         return False
-    # Marked before sending: a second request arriving during the send must not send again
+    # Marked and counted before sending: a second request arriving during the send must not
+    # send again, nor others together pass the day's limit. A failed send is taken back.
+    now = time.time()
     _recently_sent.set(cache_key, True)
+    _form_emails_sent.append(now)
     sent = await send_to(to, email, token)
-    if sent:
-        _form_emails_sent.append(time.time())
-    else:
+    if not sent:
         _recently_sent.delete(cache_key)
+        _form_emails_sent.remove(now)
     return sent
 
 

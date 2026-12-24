@@ -236,6 +236,26 @@ class TestFormEmailLimit:
         assert len(outbox) == 2
     
     @pytest.mark.asyncio
+    async def test_requests_at_the_same_moment_cant_pass_the_limit(self, outbox, monkeypatch):
+        monkeypatch.setattr(alerts, "MAX_FORM_EMAILS_PER_DAY", 2)
+        email = alerts.Email("Subject", "Text", "<p>Html</p>")
+        
+        results = await asyncio.gather(*[alerts.send_once(f"p{n}@example.com", email, "confirm") for n in range(5)])
+        
+        assert results == [True, True, False, False, False]
+        assert len(outbox) == 2
+    
+    @pytest.mark.asyncio
+    async def test_a_failed_send_doesnt_use_up_the_limit(self, outbox, monkeypatch):
+        monkeypatch.setattr(alerts, "MAX_FORM_EMAILS_PER_DAY", 1)
+        email = alerts.Email("Subject", "Text", "<p>Html</p>")
+        
+        with patch("app.services.alerts.send_to", AsyncMock(return_value=False)):
+            assert await alerts.send_once("a@example.com", email, "confirm") is False
+        
+        assert await alerts.send_once("b@example.com", email, "confirm") is True
+    
+    @pytest.mark.asyncio
     async def test_a_day_old_send_no_longer_counts(self, outbox, monkeypatch):
         monkeypatch.setattr(alerts, "MAX_FORM_EMAILS_PER_DAY", 1)
         alerts._form_emails_sent.append(time.time() - 86401)
