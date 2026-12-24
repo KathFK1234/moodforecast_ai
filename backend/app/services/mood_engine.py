@@ -2,7 +2,7 @@
 
 import random
 from typing import TypedDict
-from app.services.activity_advisor import FROSTBITE_WIND_CHILL, wind_chill
+from app.services.activity_advisor import FROSTBITE_WIND_CHILL, HAZARDOUS_WIND_KPH, HEAT_STRESS_C, wind_chill
 from app.services.conditions import is_rain
 from app.services.numbers import shown
 
@@ -258,6 +258,22 @@ FROSTBITE_IDEAS = (
     "Check in on anyone who lives alone or feels the cold more than most — a quick call can matter today.",
 )
 
+# Wind strong enough to bring branches down: nothing here suggests going out, by day or night
+GALE_IDEAS = (
+    "It's blowing hard out there — a good time to stay in with a film, a book or a board game.",
+    "Leave the wind to itself: cook something slow and enjoy the noise from indoors.",
+    "Too gusty to be out. Try some stretching, a dance or a quick workout in the living room.",
+    "Let the wind howl — put the kettle on and call someone you've been meaning to catch up with.",
+)
+
+# Hot enough to rule out anything energetic outdoors, even under cloud
+HEAT_IDEAS = (
+    "Too hot for anything energetic outside, cloud or no cloud — keep it slow and stay somewhere cool.",
+    "Find the coolest room, a fan and a good book, and save the active plans for a cooler day.",
+    "A good day for somewhere with air conditioning: a library, a museum or a cinema.",
+    "Take it easy: a cool shower, something cold to drink and a film with the curtains drawn.",
+)
+
 # The cold tips without the one that sends you out for a walk
 COLD_INDOOR_IDEAS = tuple(idea for idea in COLD_IDEAS if "walk" not in idea)
 
@@ -332,8 +348,8 @@ def generate_recommendations(
     
     Each recommendation is picked at random from the pool that fits the conditions.
     Pass a seeded rng for repeatable picks. A thunderstorm, freezing rain or drizzle,
-    and cold that can cause frostbite with the wind, keep every tip indoors, as the
-    activity advice does.
+    hazardous wind, and cold that can cause frostbite with the wind, keep every tip
+    indoors, and extreme heat rules out energetic ones, as the activity advice does.
     """
     pick = (rng or random).choice
     recommendations = []
@@ -343,12 +359,16 @@ def generate_recommendations(
     frostbite = wind_chill(temperature_c, wind_kph) <= FROSTBITE_WIND_CHILL
     storm = "storm" in condition_lower or "thunder" in condition_lower
     ice = "freezing" in condition_lower
+    gale = wind_kph >= HAZARDOUS_WIND_KPH
+    clear = "sunny" in condition_lower or "clear" in condition_lower
     
     # Light-based recommendations (daylight advice only applies during the day)
     if frostbite:
         recommendations.append(pick(FROSTBITE_IDEAS))
+    elif gale and not storm:
+        recommendations.append(pick(GALE_IDEAS))
     elif not is_day:
-        if "sunny" in condition_lower or "clear" in condition_lower:
+        if clear:
             recommendations.append(pick(CLEAR_NIGHT_IDEAS))
         else:
             recommendations.append(pick(NIGHT_IDEAS))
@@ -356,9 +376,11 @@ def generate_recommendations(
         recommendations.append(pick(STORM_IDEAS))
     elif ice:
         recommendations.append(pick(ICE_IDEAS))
+    elif temperature_c > HEAT_STRESS_C and not clear:
+        recommendations.append(pick(HEAT_IDEAS))
     elif is_rain(condition):
         recommendations.append(pick(RAIN_IDEAS))
-    elif "sunny" in condition_lower or "clear" in condition_lower:
+    elif clear:
         # Too hot for a run or a picnic in full sun, and too cold for a picnic or a park bench
         if temperature_c > 30:
             recommendations.append(pick(HOT_SUN_IDEAS))
@@ -375,7 +397,7 @@ def generate_recommendations(
     
     # Temperature-based recommendations
     if temperature_c < 10:
-        recommendations.append(pick(COLD_INDOOR_IDEAS if frostbite or storm or ice else COLD_IDEAS))
+        recommendations.append(pick(COLD_INDOOR_IDEAS if frostbite or storm or ice or gale else COLD_IDEAS))
     elif temperature_c > 30:
         recommendations.append(pick(HOT_IDEAS))
     elif is_day:

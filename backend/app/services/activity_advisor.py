@@ -507,6 +507,10 @@ def _issues(
 # The American College of Sports Medicine puts the risk of frostbite to exposed skin
 # within 30 minutes at a wind chill of -27°C or below
 FROSTBITE_WIND_CHILL = -27
+# Wind from this speed is hazardous for anything outdoors
+HAZARDOUS_WIND_KPH = 60
+# Above this, energetic activity risks heat stress
+HEAT_STRESS_C = 35
 
 
 def wind_chill(temperature_c: float, wind_kph: float) -> float:
@@ -607,7 +611,7 @@ def _weather_issues(
         elif temperature_c > 35:
             issues.append((1, f"It's {temp}°C — paddle early or late, cover up and carry plenty of water."))
     elif category == "active":
-        if temperature_c > 35:
+        if temperature_c > HEAT_STRESS_C:
             issues.append((2, f"{temp}°C is heat-stress territory for anything energetic."))
         elif temperature_c > 30:
             issues.append((1, f"It's {temp}°C — go easy, seek shade and carry water."))
@@ -638,7 +642,7 @@ def _weather_issues(
             issues.append((2, f"Only {wind} km/h of wind — barely enough to ruffle a flag."))
         elif wind_kph < 12:
             issues.append((1, f"The breeze is light at {wind} km/h — it may take some patience."))
-    elif wind_kph >= 60:
+    elif wind_kph >= HAZARDOUS_WIND_KPH:
         issues.append((2, f"Winds of {wind} km/h are strong enough to be hazardous."))
     elif wind_kph >= 35:
         issues.append((1, f"It's blustery at {wind} km/h — hold on to your hat."))

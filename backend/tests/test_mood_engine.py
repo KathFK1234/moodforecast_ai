@@ -5,6 +5,7 @@ import random
 import pytest
 
 from app.services import mood_engine
+from app.services.activity_advisor import check_activity
 from app.services.mood_engine import (
     BASELINE_SCORE,
     build_summary,
@@ -16,6 +17,7 @@ from app.services.mood_engine import (
     generate_recommendations,
     score_mood
 )
+from app.services.weather import CONDITION_MAP
 
 
 class TestMoodScoring:
@@ -161,6 +163,20 @@ class TestRecommendationGeneration:
                 for seed in range(60):
                     recs = generate_recommendations(40, condition, temperature, 60, is_day, random.Random(seed))
                     assert not any("walk" in rec for rec in recs)
+    
+    def test_tips_never_suggest_what_the_activity_advice_rules_out(self):
+        """In every condition, tips stay indoors in a gale, and aren't energetic in extreme heat."""
+        outdoors = ("walk", "fresh air", "step outside", "Sit outside", "eat dinner outside", "sledding", "bike", "hike")
+        for condition in sorted(set(CONDITION_MAP.values())):
+            for temperature, wind in ((5, 65), (20, 60), (33, 70), (38, 10), (41, 65)):
+                assert check_activity("running", "Nairobi, KE", condition, temperature, 50, wind)["verdict"] == "skip"
+                for is_day in ((True, False) if wind >= 60 else (True,)):
+                    for seed in range(40):
+                        recs = generate_recommendations(
+                            60, condition, temperature, 50, is_day, random.Random(seed), wind_kph=wind
+                        )
+                        found = [rec for rec in recs if any(word in rec for word in outdoors)]
+                        assert not found, (condition, temperature, wind, is_day, found)
     
     def test_frostbite_cold_keeps_every_tip_indoors(self):
         """With the wind, cold that can cause frostbite rules out going out, as the activity advice does."""

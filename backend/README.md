@@ -417,7 +417,7 @@ The mood engine applies additive deltas to a baseline of 65, then clamps to 0-10
 | 25-34 | Drained |
 | 0-24 | Heavy |
 
-Recommendations also depend on the time of day: daylight advice is replaced with wind-down advice at night. A thunderstorm, freezing rain or drizzle, and cold that can cause frostbite once the wind is counted (a wind chill of -27°C or below), keep every recommendation indoors.
+Recommendations also depend on the time of day: daylight advice is replaced with wind-down advice at night. A thunderstorm, freezing rain or drizzle, cold that can cause frostbite once the wind is counted (a wind chill of -27°C or below), and hazardous wind (60 km/h or more), keep every recommendation indoors, and above 35°C none is energetic: the same limits as the activity advice.
 
 ## Local Fit
 
