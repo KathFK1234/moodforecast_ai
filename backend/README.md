@@ -486,7 +486,7 @@ Every email to a subscriber ends with an unsubscribe link to `PUBLIC_URL/?unsubs
 
 Details are not kept once they have no use: unsubscribing deletes a subscriber straight away, and the background loop deletes requests nobody confirmed within 48 hours and earlier subscribers who didn't confirm in time. Brevo keeps its own logs of sent emails for a period set by its plan.
 
-The daily send runs inside the web process: a background task started with the app checks every 15 minutes for subscribers where it is past `ALERT_HOUR` local time and today's alert has not gone out. A subscriber is marked as sent only after their email is accepted, so a failed send is retried on the next check. Someone who subscribes after `ALERT_HOUR` gets their first alert the next morning. Because the task runs in every process, run a single instance of the app, or each one will send its own copy.
+The daily send runs inside the web process: a background task started with the app checks every 15 minutes for subscribers where it is past `ALERT_HOUR` local time and today's alert has not gone out. A subscriber is marked as sent only after their email is accepted, so a failed send is retried on the next check. Its database calls run in worker threads, each in a session of its own, so neither a slow database nor a slow weather or mail service holds up the site. Someone who subscribes after `ALERT_HOUR` gets their first alert the next morning. Because the task runs in every process, run a single instance of the app, or each one will send its own copy.
 
 ## Notes
 

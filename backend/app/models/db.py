@@ -2,8 +2,8 @@
 
 from datetime import datetime, timezone
 from functools import lru_cache
-from sqlalchemy import inspect, text
-from sqlmodel import SQLModel, Field, create_engine
+from sqlalchemy import delete, inspect, text
+from sqlmodel import SQLModel, Field, Session, create_engine
 from app.config import settings
 
 
@@ -96,6 +96,21 @@ class PendingSubscription(SQLModel, table=True):
     activity: str | None = Field(default=None)
     language: str = Field("en")
     created_at: datetime = Field(default_factory=utc_now)
+
+
+def store_pending(engine, pending: PendingSubscription) -> None:
+    """Save a subscription request."""
+    with Session(engine) as session:
+        session.add(pending)
+        session.commit()
+        session.refresh(pending)
+
+
+def forget_pending(engine, pending: PendingSubscription) -> None:
+    """Delete a subscription request, if it's still there."""
+    with Session(engine) as session:
+        session.exec(delete(PendingSubscription).where(PendingSubscription.token == pending.token))
+        session.commit()
 
 
 @lru_cache

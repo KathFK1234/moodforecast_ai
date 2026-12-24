@@ -11,11 +11,12 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple
 from urllib.parse import quote
-from sqlalchemy import and_, delete, or_
-from sqlalchemy.orm.exc import StaleDataError
+from sqlalchemy import and_, delete, or_, update
 from sqlmodel import Session, select
 from app.config import settings
-from app.models.db import PendingSubscription, Subscriber, create_tables, get_engine
+from app.models.db import (
+    PendingSubscription, Subscriber, create_tables, forget_pending, get_engine, store_pending
+)
 from app.services import mailer
 from app.services.activity_advisor import check_activity, random_activity
 from app.services.cache import TTLCache
@@ -377,35 +378,34 @@ async def send_due_alerts(now_utc: datetime | None = None, force: bool = False) 
     client = get_weather_client()
     sent = 0
     
-    with Session(get_engine()) as session:
-        subscriber_ids = session.exec(
-            select(Subscriber.id).where(Subscriber.active == True, Subscriber.confirmed == True)  # noqa: E712
-        ).all()
-        for subscriber_id in subscriber_ids:
-            # Fetched one at a time: anyone can unsubscribe, deleting their row, during the run
-            subscriber = session.get(Subscriber, subscriber_id)
-            if subscriber is None or not (force or is_due(subscriber, now_utc)):
-                continue
-            try:
-                forecast = await client.get_forecast(subscriber.lat, subscriber.lon)
-            except Exception as e:
-                logger.warning("No forecast for %s, alert not sent: %s", subscriber.place, e)
-                continue
-            
-            # Follow daylight saving changes
-            subscriber.utc_offset_seconds = forecast.get("utc_offset_seconds", subscriber.utc_offset_seconds)
-            try:
-                sea = await client.get_sea(subscriber.lat, subscriber.lon)
-                email = daily_email(subscriber, forecast, sea=sea)
-            except Exception:
-                # One subscriber's unusual data must not cost everyone after them their alert
-                logger.exception("Alert for %s could not be written, not sent", subscriber.place)
-                continue
-            if await send(subscriber, email):
-                subscriber.last_sent_on = local_date(subscriber.utc_offset_seconds, now_utc)
-                sent += 1
-            session.add(subscriber)
-            _commit_unless_deleted(session)
+    subscriber_ids = await asyncio.to_thread(
+        _subscriber_ids, Subscriber.active == True, Subscriber.confirmed == True  # noqa: E712
+    )
+    for subscriber_id in subscriber_ids:
+        # Fetched one at a time: anyone can unsubscribe, deleting their row, during the run
+        subscriber = await asyncio.to_thread(_subscriber, subscriber_id)
+        if subscriber is None or not (force or is_due(subscriber, now_utc)):
+            continue
+        try:
+            forecast = await client.get_forecast(subscriber.lat, subscriber.lon)
+        except Exception as e:
+            logger.warning("No forecast for %s, alert not sent: %s", subscriber.place, e)
+            continue
+        
+        # Follow daylight saving changes
+        subscriber.utc_offset_seconds = forecast.get("utc_offset_seconds", subscriber.utc_offset_seconds)
+        try:
+            sea = await client.get_sea(subscriber.lat, subscriber.lon)
+            email = daily_email(subscriber, forecast, sea=sea)
+        except Exception:
+            # One subscriber's unusual data must not cost everyone after them their alert
+            logger.exception("Alert for %s could not be written, not sent", subscriber.place)
+            continue
+        progress: dict[str, Any] = {"utc_offset_seconds": subscriber.utc_offset_seconds}
+        if await send(subscriber, email):
+            progress["last_sent_on"] = local_date(subscriber.utc_offset_seconds, now_utc)
+            sent += 1
+        await asyncio.to_thread(_save_progress, subscriber, progress)
     
     return sent
 
@@ -422,38 +422,33 @@ async def request_confirmations(now_utc: datetime | None = None) -> int:
     """
     now_utc = now_utc or datetime.now(timezone.utc)
     sent = 0
-    with Session(get_engine()) as session:
-        unconfirmed = session.exec(
-            select(Subscriber.id).where(
-                Subscriber.active == True,  # noqa: E712
-                Subscriber.confirmed == False,  # noqa: E712
-                Subscriber.confirm_requested_at == None,  # noqa: E711
-            )
-        ).all()
-        for subscriber_id in unconfirmed:
-            subscriber = session.get(Subscriber, subscriber_id)
-            if subscriber is None:
-                continue
-            pending = PendingSubscription(
-                token=secrets.token_urlsafe(24),
-                email=subscriber.email,
-                location=subscriber.location,
-                place=subscriber.place,
-                lat=subscriber.lat,
-                lon=subscriber.lon,
-                utc_offset_seconds=subscriber.utc_offset_seconds,
-                activity=subscriber.activity,
-                language=subscriber.language,
-            )
-            session.add(pending)
-            session.commit()
-            if await send_to(subscriber.email, reconfirm_email(pending, CONFIRM_HOURS)):
-                subscriber.confirm_requested_at = now_utc
-                session.add(subscriber)
-                sent += 1
-            else:
-                session.delete(pending)
-            _commit_unless_deleted(session)
+    unconfirmed = await asyncio.to_thread(
+        _subscriber_ids,
+        Subscriber.active == True,  # noqa: E712
+        Subscriber.confirmed == False,  # noqa: E712
+        Subscriber.confirm_requested_at == None,  # noqa: E711
+    )
+    for subscriber_id in unconfirmed:
+        subscriber = await asyncio.to_thread(_subscriber, subscriber_id)
+        if subscriber is None:
+            continue
+        pending = PendingSubscription(
+            token=secrets.token_urlsafe(24),
+            email=subscriber.email,
+            location=subscriber.location,
+            place=subscriber.place,
+            lat=subscriber.lat,
+            lon=subscriber.lon,
+            utc_offset_seconds=subscriber.utc_offset_seconds,
+            activity=subscriber.activity,
+            language=subscriber.language,
+        )
+        await asyncio.to_thread(lambda: store_pending(get_engine(), pending))
+        if await send_to(subscriber.email, reconfirm_email(pending, CONFIRM_HOURS)):
+            await asyncio.to_thread(_save_progress, subscriber, {"confirm_requested_at": now_utc})
+            sent += 1
+        else:
+            await asyncio.to_thread(lambda: forget_pending(get_engine(), pending))
     return sent
 
 
@@ -477,12 +472,37 @@ def delete_unused_data(now_utc: datetime | None = None) -> int:
         return subscribers.rowcount + requests.rowcount
 
 
-def _commit_unless_deleted(session: Session) -> None:
-    """Save a subscriber's progress, unless they unsubscribed while their email was going out."""
-    try:
+# The database calls below block, so the loop runs each in a worker thread, as the form
+# routes do: on the event loop, a slow or unreachable database would hold up every request,
+# /health included. Each uses its own short session, so no connection or transaction is
+# held while the weather and mail services answer.
+
+def _subscriber_ids(*conditions: Any) -> list[str]:
+    """The IDs of the subscribers that meet every condition."""
+    with Session(get_engine()) as session:
+        return list(session.exec(select(Subscriber.id).where(*conditions)).all())
+
+
+def _subscriber(subscriber_id: str) -> Subscriber | None:
+    """A subscriber as they are now, or None if they have unsubscribed."""
+    with Session(get_engine()) as session:
+        return session.get(Subscriber, subscriber_id)
+
+
+def _save_progress(subscriber: Subscriber, values: dict[str, Any]) -> None:
+    """
+    Save what the run learned about a subscriber.
+    
+    Changes nothing if they unsubscribed, or moved their alerts to another place,
+    while their email was going out: the values are about the place it covered.
+    """
+    with Session(get_engine()) as session:
+        session.exec(
+            update(Subscriber)
+            .where(Subscriber.id == subscriber.id, Subscriber.lat == subscriber.lat, Subscriber.lon == subscriber.lon)
+            .values(**values)
+        )
         session.commit()
-    except StaleDataError:
-        session.rollback()
 
 
 async def run_alert_loop() -> None:
@@ -498,7 +518,7 @@ async def run_alert_loop() -> None:
             if sent:
                 logger.info("Sent %d daily alert(s)", sent)
             # Last, so a problem here can't cost anyone their alert
-            deleted = delete_unused_data()
+            deleted = await asyncio.to_thread(delete_unused_data)
             if deleted:
                 logger.info("Deleted %d record(s) no longer needed", deleted)
         except Exception:

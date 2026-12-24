@@ -9,7 +9,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
-from app.models.db import PendingSubscription, Subscriber, as_utc, get_engine, utc_now
+from app.models.db import (
+    PendingSubscription, Subscriber, as_utc, forget_pending, get_engine, store_pending, utc_now
+)
 from app.models.schemas import (
     AlertsStatus,
     ConfirmResponse,
@@ -100,7 +102,7 @@ async def subscribe(request: SubscribeRequest) -> SubscribeResponse:
         activity=request.activity,
         language=request.language,
     )
-    await asyncio.to_thread(_store, pending)
+    await asyncio.to_thread(lambda: store_pending(get_engine(), pending))
     
     confirmation_sent = await alerts.send_once(
         pending.email, alerts.confirm_email(pending, CONFIRM_HOURS), "confirm"
@@ -108,7 +110,7 @@ async def subscribe(request: SubscribeRequest) -> SubscribeResponse:
     
     # Without the email nobody holds the link, so there is no reason to keep the details
     if not confirmation_sent:
-        await asyncio.to_thread(_forget, pending)
+        await asyncio.to_thread(lambda: forget_pending(get_engine(), pending))
     
     return SubscribeResponse(
         email=pending.email,
@@ -116,21 +118,6 @@ async def subscribe(request: SubscribeRequest) -> SubscribeResponse:
         activity=pending.activity,
         confirmation_sent=confirmation_sent
     )
-
-
-def _store(pending: PendingSubscription) -> None:
-    """Save a subscription request."""
-    with Session(get_engine()) as session:
-        session.add(pending)
-        session.commit()
-        session.refresh(pending)
-
-
-def _forget(pending: PendingSubscription) -> None:
-    """Delete a subscription request."""
-    with Session(get_engine()) as session:
-        session.delete(session.merge(pending))
-        session.commit()
 
 
 @router.post("/confirm/{token}")

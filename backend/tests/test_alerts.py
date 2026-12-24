@@ -3,11 +3,13 @@
 import asyncio
 import random
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import time
 import pytest
+from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 from app.config import settings
@@ -375,6 +377,73 @@ class TestSendDueAlerts:
         with patch("app.services.alerts.get_engine", return_value=engine):
             await alerts.send_due_alerts(MORNING)
         assert stored(engine).utc_offset_seconds == 10800
+
+
+class TestDatabaseUseDuringARun:
+    """A slow database must not hold up the site, nor a slow weather or mail service hold the database."""
+    
+    @pytest.fixture
+    def pooled(self, tmp_path):
+        """A file database with a real connection pool, noting which threads run queries."""
+        engine = create_engine(f"sqlite:///{tmp_path / 'alerts.db'}")
+        SQLModel.metadata.create_all(engine)
+        add(
+            engine,
+            make_subscriber(),
+            make_subscriber(id="sub-2", email="ben@example.com", token="tok-2", confirmed=False),
+        )
+        threads = []
+        event.listen(engine, "before_cursor_execute", lambda *args: threads.append(threading.get_ident()))
+        yield engine, threads
+        engine.dispose()
+    
+    @pytest.mark.asyncio
+    async def test_queries_run_off_the_event_loop_and_no_connection_waits(self, pooled, weather):
+        engine, threads = pooled
+        held = []
+        
+        async def send_to(to, email, token=None):
+            held.append(engine.pool.checkedout())
+            return True
+        
+        async def forecast(lat, lon):
+            held.append(engine.pool.checkedout())
+            return FORECAST
+        
+        async def pause(seconds):
+            if seconds == alerts.CHECK_INTERVAL_SECONDS:
+                raise asyncio.CancelledError
+        
+        weather.get_forecast.side_effect = forecast
+        with patch("app.services.alerts.get_engine", return_value=engine), \
+                patch("app.services.alerts.asyncio.sleep", pause), \
+                patch("app.services.alerts.is_due", lambda subscriber, now: subscriber.confirmed), \
+                patch("app.services.alerts.send_to", send_to):
+            with pytest.raises(asyncio.CancelledError):
+                await alerts.run_alert_loop()
+        
+        assert held == [0, 0, 0]  # The confirmation request, the forecast and the alert
+        assert threads and threading.get_ident() not in threads
+        assert stored(engine).last_sent_on is not None
+        assert stored(engine, "sub-2").confirm_requested_at is not None
+    
+    @pytest.mark.asyncio
+    async def test_moving_the_alerts_during_the_send_keeps_the_new_place(self, engine, weather):
+        add(engine, make_subscriber())
+        
+        async def move_meanwhile(subscriber, email):
+            with Session(engine) as other:
+                moved = other.get(Subscriber, "sub-1")
+                moved.lat, moved.lon, moved.utc_offset_seconds = 51.5, -0.1, 0
+                other.add(moved)
+                other.commit()
+            return True
+        
+        with patch("app.services.alerts.get_engine", return_value=engine), \
+                patch("app.services.alerts.send", move_meanwhile):
+            await alerts.send_due_alerts(MORNING)
+        assert stored(engine).utc_offset_seconds == 0
+        assert stored(engine).last_sent_on is None
 
 
 class TestEarlierSubscribers:
