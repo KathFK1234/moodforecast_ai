@@ -331,8 +331,9 @@ def generate_recommendations(
     Generate wellbeing recommendations based on weather parameters.
     
     Each recommendation is picked at random from the pool that fits the conditions.
-    Pass a seeded rng for repeatable picks. Cold that, with the wind, can cause
-    frostbite keeps every tip indoors, as the activity advice does.
+    Pass a seeded rng for repeatable picks. A thunderstorm, freezing rain or drizzle,
+    and cold that can cause frostbite with the wind, keep every tip indoors, as the
+    activity advice does.
     """
     pick = (rng or random).choice
     recommendations = []
@@ -340,6 +341,8 @@ def generate_recommendations(
     condition_lower = condition.lower()
     
     frostbite = wind_chill(temperature_c, wind_kph) <= FROSTBITE_WIND_CHILL
+    storm = "storm" in condition_lower or "thunder" in condition_lower
+    ice = "freezing" in condition_lower
     
     # Light-based recommendations (daylight advice only applies during the day)
     if frostbite:
@@ -349,9 +352,9 @@ def generate_recommendations(
             recommendations.append(pick(CLEAR_NIGHT_IDEAS))
         else:
             recommendations.append(pick(NIGHT_IDEAS))
-    elif "storm" in condition_lower or "thunder" in condition_lower:
+    elif storm:
         recommendations.append(pick(STORM_IDEAS))
-    elif "freezing" in condition_lower:
+    elif ice:
         recommendations.append(pick(ICE_IDEAS))
     elif is_rain(condition):
         recommendations.append(pick(RAIN_IDEAS))
@@ -372,7 +375,7 @@ def generate_recommendations(
     
     # Temperature-based recommendations
     if temperature_c < 10:
-        recommendations.append(pick(COLD_INDOOR_IDEAS if frostbite else COLD_IDEAS))
+        recommendations.append(pick(COLD_INDOOR_IDEAS if frostbite or storm or ice else COLD_IDEAS))
     elif temperature_c > 30:
         recommendations.append(pick(HOT_IDEAS))
     elif is_day:

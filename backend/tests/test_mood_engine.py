@@ -2,6 +2,8 @@
 
 import random
 
+import pytest
+
 from app.services import mood_engine
 from app.services.mood_engine import (
     BASELINE_SCORE,
@@ -148,6 +150,17 @@ class TestRecommendationGeneration:
                 recs = generate_recommendations(40, condition, -1, 90, rng=random.Random(seed))
                 assert recs[0] in mood_engine.ICE_IDEAS
         assert not any("walk" in idea for idea in mood_engine.ICE_IDEAS)
+    
+    @pytest.mark.parametrize("condition", [
+        "Freezing Rain", "Freezing Drizzle", "Thunderstorm", "Thunderstorm with Hail", "Thunderstorm with Heavy Hail",
+    ])
+    def test_ice_and_storms_keep_every_tip_indoors(self, condition):
+        """The activity advice rules everything outdoors out in these, whatever the temperature or hour."""
+        for temperature in (0, 5, 15, 32):
+            for is_day in (True, False):
+                for seed in range(60):
+                    recs = generate_recommendations(40, condition, temperature, 60, is_day, random.Random(seed))
+                    assert not any("walk" in rec for rec in recs)
     
     def test_frostbite_cold_keeps_every_tip_indoors(self):
         """With the wind, cold that can cause frostbite rules out going out, as the activity advice does."""
