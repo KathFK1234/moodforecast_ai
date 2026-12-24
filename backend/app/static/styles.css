@@ -47,8 +47,9 @@
     --radius-sm: 12px;
 }
 
-/* Themes: the sky follows the weather and time of day */
-body[data-theme="clear-day"]    { --sky-1: #1d56bd; --sky-2: #0d2760; --glow-a: #ffb347; --glow-b: #4aa8ff; }
+/* Themes: the sky follows the weather and time of day. Text sits straight on it, so the glows
+   stay dark enough for 4.5:1 (browser_tests measures it) */
+body[data-theme="clear-day"]    { --sky-1: #1d56bd; --sky-2: #0d2760; --glow-a: #eb9d38; --glow-b: #4aa8ff; }
 body[data-theme="clear-night"]  { --sky-1: #0b1430; --sky-2: #1b1147; --glow-a: #5b6cff; --glow-b: #8a4dff; }
 body[data-theme="cloudy"]       { --sky-1: #3a4a68; --sky-2: #19212f; --glow-a: #8fa0bd; --glow-b: #55678a; }
 body[data-theme="cloudy-night"] { --sky-1: #1b2233; --sky-2: #0d111a; --glow-a: #55678a; --glow-b: #3b4763; }
@@ -56,9 +57,9 @@ body[data-theme="rain"]         { --sky-1: #20426e; --sky-2: #0e1a30; --glow-a: 
 body[data-theme="rain-night"]   { --sky-1: #111e37; --sky-2: #090e1c; --glow-a: #2f62ad; --glow-b: #1f8894; }
 body[data-theme="storm"],
 body[data-theme="storm-night"]  { --sky-1: #2c2244; --sky-2: #0d0a19; --glow-a: #7a5cff; --glow-b: #ffcf4a; }
-body[data-theme="snow"]         { --sky-1: #3f6088; --sky-2: #1d3150; --glow-a: #cfe6ff; --glow-b: #8fb8ff; }
+body[data-theme="snow"]         { --sky-1: #3f6088; --sky-2: #1d3150; --glow-a: #6f97cf; --glow-b: #6f97cf; }
 body[data-theme="snow-night"]   { --sky-1: #1c2c47; --sky-2: #0c1424; --glow-a: #8fb8ff; --glow-b: #5d7fb8; }
-body[data-theme="fog"]          { --sky-1: #4a5566; --sky-2: #222933; --glow-a: #aab4c4; --glow-b: #6d7a8e; }
+body[data-theme="fog"]          { --sky-1: #4a5566; --sky-2: #222933; --glow-a: #95a0b2; --glow-b: #6d7a8e; }
 body[data-theme="fog-night"]    { --sky-1: #222933; --sky-2: #10141b; --glow-a: #6d7a8e; --glow-b: #4a5566; }
 
 * {
@@ -160,14 +161,14 @@ body {
     letter-spacing: 0.08em;
     padding: 3px 7px;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--card);
     vertical-align: middle;
 }
 
 .tagline {
     margin-top: 8px;
     font-size: 14px;
-    color: var(--ink-2);
+    color: var(--ink);
 }
 
 /* Search */
@@ -501,6 +502,11 @@ body {
     font-size: 13px;
     cursor: pointer;
     transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+/* These sit on the sky, not in a card */
+#cityChips .chip:not(:hover, .is-active) {
+    background: var(--card);
 }
 
 .chip:hover {
@@ -1489,11 +1495,11 @@ body {
     margin-top: 26px;
     text-align: center;
     font-size: 12px;
-    color: var(--ink-3);
+    color: var(--ink-2);
 }
 
 .footer a {
-    color: var(--ink-2);
+    color: var(--ink);
 }
 
 .hidden {

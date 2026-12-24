@@ -6,6 +6,7 @@ loads Swagger UI from its CDN (skipped when that can't be reached). BROWSER_CHAN
 uses an installed Chrome instead of Playwright's Chromium.
 """
 
+import base64
 import os
 import re
 import socket
@@ -248,6 +249,58 @@ def test_high_contrast_mode_shows_focus_and_what_is_selected(page, site):
     expect(page.locator(".search .suggestions li")).to_have_count(2)
     page.keyboard.press("ArrowDown")
     assert background(".search .suggestions li.is-active") != background(".search .suggestions li:not(.is-active)")
+
+
+# The lowest contrast between a text color and the pixels of a screenshot taken with that text
+# hidden. Checkers such as axe can't judge text over a gradient.
+LOWEST_CONTRAST = r"""async ([color, png]) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + png;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    const light = (rgb) => rgb.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const text = light(color.match(/[\d.]+/g).slice(0, 3).map(Number));
+    let lowest = 21;
+    for (let i = 0; i < pixels.length; i += 4) {
+        const behind = light([...pixels.slice(i, i + 3)]);
+        lowest = Math.min(lowest, (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05));
+    }
+    return lowest;
+}"""
+
+
+def test_text_on_the_sky_is_readable_in_every_weather(page, site):
+    styles = (BACKEND / "app" / "static" / "styles.css").read_text()
+    themes = sorted(set(re.findall(r'data-theme="([a-z-]+)"', styles)))
+    assert len(themes) == 12
+    page.emulate_media(reduced_motion="reduce")
+    serve_place(page, [])
+    page.goto(f"{site}/")
+    expect(page.locator("#locationName")).to_have_text("Nairobi, KE")
+    
+    faint = []
+    for selector in (".tagline", ".brand-ai", "#cityChips .chip.is-active", "#cityChips .chip:last-child", ".footer"):
+        node = page.locator(selector)
+        node.scroll_into_view_if_needed()
+        color = node.evaluate("(node) => getComputedStyle(node).color")
+        node.evaluate("(node) => [node, ...node.children].forEach((part) => { part.style.color = 'transparent'; })")
+        # The middle, clear of rounded corners and borders
+        box = node.bounding_box()
+        middle = {"x": box["x"] + box["width"] / 4, "y": box["y"] + box["height"] / 4,
+                  "width": box["width"] / 2, "height": box["height"] / 2}
+        for theme in themes:
+            page.evaluate("(theme) => { document.body.dataset.theme = theme; }", theme)
+            png = base64.b64encode(page.screenshot(clip=middle)).decode()
+            contrast = page.evaluate(LOWEST_CONTRAST, [color, png])
+            if contrast < 4.5:
+                faint.append((selector, theme, round(contrast, 2)))
+    assert faint == []
 
 
 def test_the_current_city_is_marked_for_screen_readers(page, site):
