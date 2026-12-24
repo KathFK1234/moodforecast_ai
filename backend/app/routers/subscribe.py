@@ -146,9 +146,9 @@ def _confirm(token: str) -> tuple[Subscriber, str]:
     try:
         return _apply_request(token)
     except IntegrityError:
-        # Another link for this address, or a second click on this one, was confirmed at the
-        # same moment and saved the subscriber first. Its requests went with it, so looking
-        # again gives the answer an already used link always gets.
+        # Only SQLite gets here: it has no row locks, so another link for this address, or a
+        # second click on this one, can save the subscriber first. Its requests went with it,
+        # so looking again gives the answer an already used link always gets.
         return _apply_request(token)
 
 
@@ -156,7 +156,17 @@ def _apply_request(token: str) -> tuple[Subscriber, str]:
     """One attempt at _confirm. Raises IntegrityError if the address became a subscriber meanwhile."""
     with Session(get_engine()) as session:
         pending = session.get(PendingSubscription, token) if TOKEN_PATTERN.fullmatch(token) else None
-        if pending is None or as_utc(pending.created_at) < utc_now() - timedelta(hours=CONFIRM_HOURS):
+        requests = []
+        if pending is not None:
+            # Locks every request for the address until the commit, always in the same order.
+            # A link confirmed at the same moment waits here, then finds the requests gone.
+            requests = session.exec(
+                select(PendingSubscription)
+                .where(PendingSubscription.email == pending.email)
+                .order_by(PendingSubscription.token)
+                .with_for_update()
+            ).all()
+        if pending not in requests or as_utc(pending.created_at) < utc_now() - timedelta(hours=CONFIRM_HOURS):
             raise HTTPException(
                 status_code=404,
                 detail="This confirmation link has expired or has already been used. Subscribe again to get a new one."
@@ -193,7 +203,7 @@ def _apply_request(token: str) -> tuple[Subscriber, str]:
             subscriber.last_sent_on = alerts.local_date(subscriber.utc_offset_seconds, now)
         session.add(subscriber)
         
-        for request in session.exec(select(PendingSubscription).where(PendingSubscription.email == pending.email)):
+        for request in requests:
             session.delete(request)
         session.commit()
         session.refresh(subscriber)

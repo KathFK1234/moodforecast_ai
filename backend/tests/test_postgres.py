@@ -68,25 +68,25 @@ def test_links_for_one_address_confirmed_at_the_same_moment(engine, tokens):
             session.add(PendingSubscription(token=token, email="amina@example.com", **PLACE))
         session.commit()
     
-    # Hold each back until both have looked for an existing subscriber and found none
+    # Hold each back until both have found their request, before either has locked it
     together = Barrier(2, timeout=10)
-    waited = []
+    waited, failed = [], []
     
-    def wait_once(session, *args):
-        if len(waited) < 2 and any(isinstance(row, Subscriber) for row in session.new):
+    def wait_before_locking(connection, cursor, statement, *args):
+        if "FOR UPDATE" in statement:
             waited.append(True)
             together.wait()
     
+    event.listen(engine, "before_cursor_execute", wait_before_locking)
+    event.listen(engine, "handle_error", lambda context: failed.append(context.original_exception))
     client = TestClient(app, raise_server_exceptions=False)
-    event.listen(Session, "before_flush", wait_once)
-    try:
-        with patch("app.routers.subscribe.get_engine", return_value=engine), ThreadPoolExecutor(2) as threads:
-            statuses = list(threads.map(lambda token: client.post(f"/api/confirm/{token}").status_code, tokens))
-    finally:
-        event.remove(Session, "before_flush", wait_once)
+    with patch("app.routers.subscribe.get_engine", return_value=engine), ThreadPoolExecutor(2) as threads:
+        statuses = list(threads.map(lambda token: client.post(f"/api/confirm/{token}").status_code, tokens))
     
     assert len(waited) == 2
     assert sorted(statuses) == [200, 404]
+    # The second waited rather than being turned away by the database
+    assert failed == []
     with Session(engine) as session:
         assert len(session.exec(select(Subscriber)).all()) == 1
         assert session.exec(select(PendingSubscription)).all() == []

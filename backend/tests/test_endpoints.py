@@ -9,6 +9,7 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 from app.config import settings
@@ -250,6 +251,39 @@ def test_a_confirmation_link_works_once(mock_weather, outbox):
     again = client.post(f"/api/confirm/{token}")
     assert again.status_code == 404
     assert "expired or has already been used" in again.json()["detail"]
+
+
+def test_a_link_confirmed_first_by_another_request_is_used_on_sqlite_too(mock_weather, tmp_path):
+    """SQLite has no row locks to wait on (test_postgres.py has those), so the clash itself is handled."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    SQLModel.metadata.create_all(engine)
+    place = {"location": "Nairobi", "place": "Nairobi, KE", "lat": -1.3, "lon": 36.8}
+    with Session(engine) as session:
+        session.add(PendingSubscription(token="link", email="amina@example.com", **place))
+        session.commit()
+    first = []
+    
+    def confirmed_elsewhere(session, *args):
+        if first:
+            return
+        first.append(True)
+        with Session(engine) as other:
+            other.add(Subscriber(id="first", token="first", email="amina@example.com", confirmed=True, **place))
+            other.delete(other.get(PendingSubscription, "link"))
+            other.commit()
+    
+    event.listen(Session, "before_flush", confirmed_elsewhere)
+    try:
+        with patch('app.routers.subscribe.get_engine', return_value=engine):
+            response = client.post("/api/confirm/link")
+    finally:
+        event.remove(Session, "before_flush", confirmed_elsewhere)
+    
+    assert response.status_code == 404
+    assert "already been used" in response.json()["detail"]
+    with Session(engine) as session:
+        assert [row.id for row in session.exec(select(Subscriber))] == ["first"]
+    engine.dispose()
 
 
 def test_a_confirmation_link_expires(mock_weather, outbox):
