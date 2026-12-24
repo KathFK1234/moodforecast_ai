@@ -4,6 +4,7 @@ Skipped unless TEST_DATABASE_URL is set, as it is in CI.
 """
 
 import os
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier, Lock
@@ -11,6 +12,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
 from app.main import app
 from app.models import db
@@ -88,6 +90,24 @@ def test_links_for_one_address_confirmed_at_the_same_moment(engine, tokens):
     with Session(engine) as session:
         assert len(session.exec(select(Subscriber)).all()) == 1
         assert session.exec(select(PendingSubscription)).all() == []
+
+
+def test_a_failed_query_keeps_addresses_out_of_the_log(engine, monkeypatch):
+    """PostgreSQL's error text quotes the row, which hiding the parameters doesn't cover."""
+    monkeypatch.setattr("app.models.db.settings.database_url", DATABASE_URL)
+    db.get_engine.cache_clear()
+    try:
+        for clash in ({"email": "amina@example.com"}, {"email": "amina@example.com", "place": None}):
+            with pytest.raises(IntegrityError) as failure, Session(db.get_engine()) as session:
+                session.add(subscriber("amina"))
+                session.add(subscriber("other", **clash))
+                session.commit()
+            logged = "".join(traceback.format_exception(failure.value))
+            assert "amina@example.com" not in logged
+            assert "token-" not in logged
+            assert "constraint" in logged
+    finally:
+        db.close_engine()
 
 
 def test_unsubscribing_deletes_the_row(engine):

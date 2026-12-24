@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from functools import lru_cache
-from sqlalchemy import delete, inspect, text
+from sqlalchemy import delete, event, inspect, text
 from sqlmodel import SQLModel, Field, Session, create_engine
 from app.config import settings
 
@@ -117,7 +117,7 @@ def forget_pending(engine, pending: PendingSubscription) -> None:
 def get_engine():
     """Get the shared database engine, created from settings on first use."""
     url = engine_url(settings.database_url)
-    return create_engine(
+    engine = create_engine(
         url,
         echo=settings.sql_echo,
         # A failed query's error text would otherwise carry its values, addresses and tokens, into the log
@@ -127,6 +127,30 @@ def get_engine():
         # A connection the database closed while idle is replaced, not handed to a request
         pool_pre_ping=True
     )
+    if not settings.sql_echo:
+        event.listen(engine, "handle_error", _drop_quoted_values)
+    return engine
+
+
+def _drop_quoted_values(context) -> None:
+    """
+    Cut PostgreSQL's error text down to its first line, which says what failed.
+    
+    The lines after it quote the row or the query, addresses and tokens included, which
+    hide_parameters doesn't cover. Errors without a pgcode, such as a failed connection,
+    didn't come from a query and stay whole.
+    """
+    original = context.original_exception
+    if not getattr(original, "pgcode", None):
+        return
+    full = str(original)
+    first_line = full.partition("\n")[0]
+    original.args = (first_line,)
+    if context.sqlalchemy_exception is not None:
+        context.sqlalchemy_exception.args = tuple(
+            arg.replace(full, first_line) if isinstance(arg, str) else arg
+            for arg in context.sqlalchemy_exception.args
+        )
 
 
 def close_engine():
