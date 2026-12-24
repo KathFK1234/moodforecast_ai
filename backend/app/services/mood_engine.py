@@ -3,6 +3,7 @@
 import random
 from typing import TypedDict
 from app.services.activity_advisor import FROSTBITE_WIND_CHILL, wind_chill
+from app.services.conditions import is_rain
 from app.services.numbers import shown
 
 
@@ -49,7 +50,7 @@ def mood_factors(
             factors.append({"label": "Clear night", "delta": 5})   # Calm, but no sunlight to benefit from
     elif "cloudy" in condition_lower or "overcast" in condition_lower:
         factors.append({"label": "Cloud cover", "delta": -5})      # Reduced UV and light exposure
-    elif "rain" in condition_lower:
+    elif is_rain(condition):
         factors.append({"label": "Rain", "delta": -10})            # Barometric drop + reduced activity
     elif "drizzle" in condition_lower:
         factors.append({"label": "Drizzle", "delta": -5})          # Dull light, mild disruption
@@ -352,7 +353,7 @@ def generate_recommendations(
         recommendations.append(pick(STORM_IDEAS))
     elif "freezing" in condition_lower:
         recommendations.append(pick(ICE_IDEAS))
-    elif "rain" in condition_lower:
+    elif is_rain(condition):
         recommendations.append(pick(RAIN_IDEAS))
     elif "sunny" in condition_lower or "clear" in condition_lower:
         # Too hot for a run or a picnic in full sun, and too cold for a picnic or a park bench

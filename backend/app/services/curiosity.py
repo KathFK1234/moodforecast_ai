@@ -2,6 +2,7 @@
 
 import random
 from typing import TypedDict
+from app.services.conditions import is_rain
 
 
 class CuriosityPrompt(TypedDict):
@@ -113,7 +114,7 @@ def curiosity_prompts(
         themes.append((HOT_QUESTIONS, COLD_PLACES))
     elif temperature_c <= 12:
         themes.append((COLD_QUESTIONS, WARM_PLACES))
-    if any(word in condition_lower for word in ("rain", "drizzle", "storm", "thunder")):
+    if is_rain(condition) or any(word in condition_lower for word in ("drizzle", "storm", "thunder")):
         themes.append((WET_QUESTIONS, DRY_PLACES))
     elif "clear" in condition_lower or "sunny" in condition_lower:
         themes.append((CLEAR_QUESTIONS, WET_PLACES))

@@ -44,6 +44,7 @@ app/
     geocoding.py      # Location name → coordinates
     mood_engine.py    # Rule-based mood scoring
     activity_advisor.py  # Whether an activity suits the weather and the place; random picks
+    conditions.py     # Tells rain from other weather by a condition's name
     locality.py       # What a place can offer: coast, snow country, local sports and favourites
     curiosity.py      # Questions about other places
     mailer.py         # Email through Brevo's API or SMTP
@@ -67,6 +68,7 @@ tests/
   test_weather.py        # Open-Meteo client tests (mocked HTTP)
   test_geocoding.py      # Geocoding tests (mocked HTTP)
   test_activity_advisor.py  # Activity rules and random picks (no I/O)
+  test_conditions.py     # Every weather condition is read as the weather it names (no I/O)
   test_curiosity.py      # Curiosity prompts (no I/O)
   test_locality.py       # Place facts: country, coast, late night (no I/O)
   test_cache.py          # In-memory cache: expiry, size limit and forgetting old entries

@@ -5,6 +5,7 @@ import re
 from typing import NamedTuple, TypedDict
 
 from app.services import curiosity
+from app.services.conditions import is_rain
 from app.services.locality import COAST_NEEDS, LOCAL_FAVOURITES, Place, is_late_night, is_local, local_issue
 from app.services.numbers import shown
 
@@ -538,7 +539,7 @@ def _weather_issues(
     wind = shown(wind_kph)
 
     storm = "storm" in condition_lower or "thunder" in condition_lower
-    rain = "rain" in condition_lower
+    rain = is_rain(condition)
     snow = "snow" in condition_lower
     clear = "clear" in condition_lower or "sunny" in condition_lower
 
@@ -675,7 +676,7 @@ def _good_news(
     category = activity.category
 
     if category == "indoor":
-        if any(word in condition_lower for word in ("rain", "drizzle", "storm", "thunder", "snow")):
+        if is_rain(condition) or any(word in condition_lower for word in ("drizzle", "storm", "thunder", "snow")):
             return f"It's {condition_lower} outside, so staying in is the smart call."
         if is_day and ("clear" in condition_lower or "sunny" in condition_lower) and 18 <= temperature_c <= 28:
             return f"Indoors always works — though at {temp}°C and {condition_lower} you could take it outside."
