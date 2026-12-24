@@ -17,6 +17,7 @@ def clear_cache(monkeypatch):
     geocoding._suggested.clear()
     monkeypatch.setattr(geocoding, "NOMINATIM_INTERVAL", 0.0)
     monkeypatch.setattr(geocoding, "_next_nominatim_slot", 0.0)
+    monkeypatch.setattr(geocoding, "_last_nominatim_request", float("-inf"))
     yield
     cache.clear()
     geocoding._suggested.clear()
@@ -297,18 +298,28 @@ async def test_unknown_places_are_not_remembered(monkeypatch):
 async def test_nominatim_gets_at_most_one_request_per_interval(monkeypatch):
     """Nominatim's usage policy: one request per second from the whole app."""
     monkeypatch.setattr(geocoding, "NOMINATIM_INTERVAL", 0.05)
-    started = []
+    requests, let_through = [], []
+    wait = geocoding._wait_for_nominatim
+    
+    async def noted_wait():
+        await wait()
+        let_through.append(geocoding._last_nominatim_request)
+    monkeypatch.setattr(geocoding, "_wait_for_nominatim", noted_wait)
     
     def handler(request: httpx.Request) -> httpx.Response:
         assert "github.com/KathFK1234/moodforecast_ai" in request.headers["User-Agent"]
-        started.append(asyncio.get_running_loop().time())
+        requests.append(request)
         return httpx.Response(200, json=[{"lat": "1", "lon": "2", "address": {"country_code": "ke"}}])
     
     mock_nominatim(monkeypatch, handler)
-    await asyncio.gather(*(geocoding.get_coordinates(f"Town {n}") for n in range(4)))
-    started.sort()
-    assert len(started) == 4
-    assert all(later - earlier >= 0.045 for earlier, later in zip(started, started[1:]))
+    lookups = asyncio.gather(*(geocoding.get_coordinates(f"Town {n}") for n in range(4)))
+    # The app is held up past every planned slot, which must not send the rest all at once
+    await asyncio.sleep(0.01)
+    time.sleep(0.2)
+    await lookups
+    assert len(requests) == len(let_through) == 4
+    # A hair under, for rounding: the times are the app's own, so a busy machine doesn't matter
+    assert all(later - earlier >= 0.0499 for earlier, later in zip(let_through, let_through[1:]))
 
 
 @pytest.mark.asyncio

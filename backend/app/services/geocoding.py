@@ -79,17 +79,29 @@ NOMINATIM_INTERVAL = 1.0
 NOMINATIM_MAX_WAIT = 3.0
 NOMINATIM_USER_AGENT = "MoodForecastAI/1.0 (+https://github.com/KathFK1234/moodforecast_ai)"
 _next_nominatim_slot = 0.0
+# When the last request was let through
+_last_nominatim_request = float("-inf")
 
 
 async def _wait_for_nominatim() -> None:
-    """Wait for the next free Nominatim slot. Raises RuntimeError if it is too far away."""
-    global _next_nominatim_slot
+    """
+    Wait for the next free Nominatim slot. Raises RuntimeError if it is too far away.
+    
+    A slot is only a plan: if the app was held up and the request before this one went
+    out late, this one waits longer, so two are never less than the interval apart.
+    """
+    global _next_nominatim_slot, _last_nominatim_request
     now = time.monotonic()
     slot = max(now, _next_nominatim_slot)
     if slot - now > NOMINATIM_MAX_WAIT:
         raise RuntimeError("Geocoding service busy")
     _next_nominatim_slot = slot + NOMINATIM_INTERVAL
     await asyncio.sleep(slot - now)
+    while (early := _last_nominatim_request + NOMINATIM_INTERVAL - time.monotonic()) > 0:
+        await asyncio.sleep(early)
+    _last_nominatim_request = time.monotonic()
+    # Later lookups plan from when this one really went out
+    _next_nominatim_slot = max(_next_nominatim_slot, _last_nominatim_request + NOMINATIM_INTERVAL)
 
 
 def _remember(name: str, result: dict) -> None:
