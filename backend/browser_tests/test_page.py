@@ -251,9 +251,9 @@ def test_high_contrast_mode_shows_focus_and_what_is_selected(page, site):
     assert background(".search .suggestions li.is-active") != background(".search .suggestions li:not(.is-active)")
 
 
-# The lowest contrast between a text color and the pixels of a screenshot taken with that text
-# hidden. Checkers such as axe can't judge text over a gradient.
-LOWEST_CONTRAST = r"""async ([color, png]) => {
+# For each [text color, box], the lowest contrast between that color and the pixels in that box of
+# a screenshot taken with the text hidden. Checkers such as axe can't judge text over a gradient.
+LOWEST_CONTRASTS = r"""async ([png, texts]) => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + png;
     await image.decode();
@@ -262,16 +262,19 @@ LOWEST_CONTRAST = r"""async ([color, png]) => {
     canvas.height = image.height;
     const context = canvas.getContext('2d');
     context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, image.width, image.height).data;
     const light = (rgb) => rgb.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
         .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const text = light(color.match(/[\d.]+/g).slice(0, 3).map(Number));
-    let lowest = 21;
-    for (let i = 0; i < pixels.length; i += 4) {
-        const behind = light([...pixels.slice(i, i + 3)]);
-        lowest = Math.min(lowest, (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05));
-    }
-    return lowest;
+    return texts.map(([color, box]) => {
+        const text = light(color.match(/[\d.]+/g).slice(0, 3).map(Number));
+        // The middle, clear of rounded corners and borders
+        const pixels = context.getImageData(box.x + box.width / 4, box.y + box.height / 4, box.width / 2, box.height / 2).data;
+        let lowest = 21;
+        for (let i = 0; i < pixels.length; i += 4) {
+            const behind = light([...pixels.slice(i, i + 3)]);
+            lowest = Math.min(lowest, (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05));
+        }
+        return lowest;
+    });
 }"""
 
 
@@ -283,23 +286,42 @@ def test_text_on_the_sky_is_readable_in_every_weather(page, site):
     serve_place(page, [])
     page.goto(f"{site}/")
     expect(page.locator("#locationName")).to_have_text("Nairobi, KE")
-    
+    # Hides the text and leaves its color readable
+    page.evaluate("""() => document.querySelectorAll('.tagline, .brand-ai, #cityChips .chip, .footer, .footer a')
+        .forEach((node) => node.style.setProperty('-webkit-text-fill-color', 'transparent'))""")
     faint = []
-    for selector in (".tagline", ".brand-ai", "#cityChips .chip.is-active", "#cityChips .chip:last-child", ".footer"):
-        node = page.locator(selector)
-        node.scroll_into_view_if_needed()
-        color = node.evaluate("(node) => getComputedStyle(node).color")
-        node.evaluate("(node) => [node, ...node.children].forEach((part) => { part.style.color = 'transparent'; })")
-        # The middle, clear of rounded corners and borders
-        box = node.bounding_box()
-        middle = {"x": box["x"] + box["width"] / 4, "y": box["y"] + box["height"] / 4,
-                  "width": box["width"] / 2, "height": box["height"] / 2}
-        for theme in themes:
+    
+    def measure(state, nodes, skies=themes):
+        nodes[0].scroll_into_view_if_needed()
+        boxes = [node.bounding_box() for node in nodes]
+        # Only the part of the window these take up, which is much quicker than all of it
+        left, top = (int(min(box[side] for box in boxes)) for side in ("x", "y"))
+        part = {"x": left, "y": top,
+                "width": max(box["x"] + box["width"] for box in boxes) - left,
+                "height": max(box["y"] + box["height"] for box in boxes) - top}
+        texts = [
+            [node.evaluate("(node) => getComputedStyle(node).color"), {**box, "x": box["x"] - left, "y": box["y"] - top}]
+            for node, box in zip(nodes, boxes)
+        ]
+        for theme in skies:
             page.evaluate("(theme) => { document.body.dataset.theme = theme; }", theme)
-            png = base64.b64encode(page.screenshot(clip=middle)).decode()
-            contrast = page.evaluate(LOWEST_CONTRAST, [color, png])
-            if contrast < 4.5:
-                faint.append((selector, theme, round(contrast, 2)))
+            png = base64.b64encode(page.screenshot(clip=part)).decode()
+            for node, contrast in zip(nodes, page.evaluate(LOWEST_CONTRASTS, [png, texts])):
+                if contrast < 4.5:
+                    faint.append((state, node.inner_text()[:20], theme, round(contrast, 2)))
+    
+    # Each city button sits on its own part of the sky, whichever is the current one
+    cities = page.locator("#cityChips .chip")
+    set_current = "(chips, on) => chips.forEach((chip) => chip.classList.toggle('is-active', on))"
+    cities.evaluate_all(set_current, False)
+    measure("plain", [page.locator(".tagline"), page.locator(".brand-ai"), *cities.all()])
+    cities.evaluate_all(set_current, True)
+    measure("current", cities.all())
+    cities.evaluate_all(set_current, False)
+    for city in cities.all():
+        city.hover()
+        measure("pointed at", [city], ["snow", "clear-day", "fog"])  # The brightest skies
+    measure("plain", [page.locator(".footer")])
     assert faint == []
 
 
