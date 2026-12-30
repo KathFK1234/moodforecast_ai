@@ -26,7 +26,7 @@ pydantic==2.14.4
 pydantic-core==2.50.5
 pydantic-settings==2.16.4
 pyflakes==4.1.0
-pygments==2.21.0
+pygments==2.21.1
 pytest==9.2.0
 pytest-asyncio==1.5.0
 python-dotenv==1.2.4
